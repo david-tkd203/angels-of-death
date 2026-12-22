@@ -1,0 +1,184 @@
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.db import models
+from django.utils import timezone
+
+
+class DiscordChannelConfig(models.Model):
+    class ServerType(models.TextChoices):
+        AOD_INTERNAL = "AOD_INTERNAL", "Angels of Death (Interno)"
+        NACION_RP = "NACION_RP", "La Nación Roleplay"
+        CUSTOM = "CUSTOM", "Otro servidor"
+
+    class DeliveryMode(models.TextChoices):
+        WEBHOOK = "WEBHOOK", "Webhook de Discord"
+        BOT = "BOT", "Bot de Discord (Channel ID)"
+
+    name = models.CharField(max_length=120)
+    server_type = models.CharField(
+        max_length=20,
+        choices=ServerType.choices,
+        default=ServerType.AOD_INTERNAL,
+    )
+    guild_id = models.CharField(
+        max_length=32,
+        default="1572216667205804065",
+        blank=True,
+    )
+    delivery_mode = models.CharField(
+        max_length=20,
+        choices=DeliveryMode.choices,
+        default=DeliveryMode.WEBHOOK,
+    )
+    webhook_url = models.URLField(max_length=500, blank=True)
+    channel_id = models.CharField(max_length=32, blank=True)
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.get_delivery_mode_display()})"
+
+    def save(self, *args, **kwargs):
+        if not self.guild_id:
+            if self.server_type == self.ServerType.AOD_INTERNAL:
+                self.guild_id = settings.DISCORD_AOD_GUILD_ID
+            elif self.server_type == self.ServerType.NACION_RP:
+                self.guild_id = settings.DISCORD_NACION_RP_GUILD_ID
+        super().save(*args, **kwargs)
+        if self.is_default:
+            DiscordChannelConfig.objects.exclude(pk=self.pk).filter(
+                is_default=True
+            ).update(is_default=False)
+
+
+class CriminalAct(models.Model):
+    class Status(models.TextChoices):
+        IN_PROGRESS = "IN_PROGRESS", "En curso"
+        COMPLETED = "COMPLETED", "Finalizado"
+        CANCELLED = "CANCELLED", "Cancelado"
+
+    class OutcomeReason(models.TextChoices):
+        GANARON_RINA = "GANARON_RINA", "Ganaron la riña"
+        ESCAPARON_PERSECUCION = "ESCAPARON_PERSECUCION", "Escaparon de la persecución"
+        RESULTARON_ABATIDOS = "RESULTARON_ABATIDOS", "Resultaron abatidos"
+        SIN_PRESENCIA_POLICIAL = "SIN_PRESENCIA_POLICIAL", "Sin presencia policial"
+        OTRO = "OTRO", "Otro motivo"
+
+    class BitacoraStyle(models.TextChoices):
+        OFFICIAL = "OFFICIAL", "Bitácora Oficial Formal"
+        BANNER = "BANNER", "Formato Banner AOD Formal"
+
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="criminal_acts",
+    )
+
+    # Step 1: Entorno del delito
+    crime_type = models.CharField(max_length=120)
+    participant_count = models.PositiveSmallIntegerField(default=1)
+    participant_nicknames = models.JSONField(default=list)
+    clothing_color = models.CharField(max_length=100)
+    vehicle_model = models.CharField(max_length=100)
+    vehicle_color = models.CharField(max_length=100)
+    postal_code = models.CharField(max_length=32)
+    entorno_text = models.TextField(blank=True)
+
+    # Live timer
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.IN_PROGRESS,
+        db_index=True,
+    )
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    duration_seconds = models.PositiveIntegerField(null=True, blank=True)
+
+    # Parallel optional /133
+    alert_133_used = models.BooleanField(default=False)
+    alert_133_triggered_at = models.DateTimeField(null=True, blank=True)
+    alert_133_text = models.TextField(blank=True)
+
+    # Finish modal: outcome, police presence, dealer dirty money
+    is_successful = models.BooleanField(null=True, blank=True)
+    outcome_reason = models.CharField(
+        max_length=40,
+        choices=OutcomeReason.choices,
+        blank=True,
+    )
+    outcome_notes = models.TextField(blank=True)
+    police_dip_count = models.PositiveSmallIntegerField(default=0)
+    police_pn_count = models.PositiveSmallIntegerField(default=0)
+    dealer_unit_payout = models.PositiveBigIntegerField(default=0)
+    dealer_quantity = models.PositiveIntegerField(default=1)
+    dirty_money_total = models.PositiveBigIntegerField(default=0)
+
+    # Formal bitacora & Discord delivery
+    bitacora_style = models.CharField(
+        max_length=20,
+        choices=BitacoraStyle.choices,
+        default=BitacoraStyle.OFFICIAL,
+    )
+    bitacora_text = models.TextField(blank=True)
+    discord_published = models.BooleanField(default=False)
+    discord_published_at = models.DateTimeField(null=True, blank=True)
+    discord_channel_config = models.ForeignKey(
+        DiscordChannelConfig,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="published_acts",
+    )
+    discord_message_id = models.CharField(max_length=64, blank=True)
+    discord_last_error = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-started_at"]
+
+    def __str__(self) -> str:
+        return f"{self.crime_type} (CP {self.postal_code}) - {self.status}"
+
+
+class LootItem(models.Model):
+    act = models.ForeignKey(
+        CriminalAct,
+        on_delete=models.CASCADE,
+        related_name="loot_items",
+    )
+    name = models.CharField(max_length=120)
+    quantity = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.quantity}x {self.name}"
+
+
+class ActEvidenceImage(models.Model):
+    act = models.ForeignKey(
+        CriminalAct,
+        on_delete=models.CASCADE,
+        related_name="evidence_images",
+    )
+    image = models.ImageField(upload_to="evidence/%Y/%m/%d/")
+    caption = models.CharField(max_length=200, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Evidence #{self.pk} for Act #{self.act_id}"

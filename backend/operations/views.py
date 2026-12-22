@@ -1,0 +1,249 @@
+from django.db.models import Count, Sum
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import permissions, status
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .formatters import format_alert_133, format_entorno, format_formal_bitacora
+from .models import ActEvidenceImage, CriminalAct, LootItem
+from .serializers import (
+    ActEvidenceImageSerializer,
+    CriminalActSerializer,
+    FinishCriminalActSerializer,
+    LootItemSerializer,
+    StartCriminalActSerializer,
+)
+
+
+class CriminalActListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        queryset = CriminalAct.objects.select_related(
+            "created_by",
+            "created_by__discord_profile",
+            "discord_channel_config",
+        ).prefetch_related("loot_items", "evidence_images")
+
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+
+        search = request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(crime_type__icontains=search)
+
+        serializer = CriminalActSerializer(
+            queryset[:100],
+            many=True,
+            context={"request": request},
+        )
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = StartCriminalActSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        act = serializer.save(
+            created_by=request.user,
+            status=CriminalAct.Status.IN_PROGRESS,
+            started_at=timezone.now(),
+        )
+        act.entorno_text = format_entorno(act)
+        act.alert_133_text = format_alert_133(act)
+        act.save(update_fields=["entorno_text", "alert_133_text"])
+
+        return Response(
+            CriminalActSerializer(act, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CriminalActDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk: int):
+        act = get_object_or_404(
+            CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
+            pk=pk,
+        )
+        return Response(CriminalActSerializer(act, context={"request": request}).data)
+
+    def delete(self, request, pk: int):
+        act = get_object_or_404(CriminalAct, pk=pk)
+        profile = getattr(request.user, "discord_profile", None)
+        is_admin = bool(profile and profile.is_aod_admin) or request.user.is_staff
+        if act.created_by != request.user and not is_admin:
+            return Response(
+                {"detail": "Solo el responsable o un administrador puede eliminar este registro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        act.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ActiveCriminalActView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        act = (
+            CriminalAct.objects.filter(status=CriminalAct.Status.IN_PROGRESS)
+            .prefetch_related("loot_items", "evidence_images")
+            .first()
+        )
+        if not act:
+            return Response({"active_act": None})
+        return Response(
+            {"active_act": CriminalActSerializer(act, context={"request": request}).data}
+        )
+
+
+class LootItemListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, act_id: int):
+        act = get_object_or_404(CriminalAct, pk=act_id)
+        serializer = LootItemSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item = serializer.save(act=act)
+        if act.status == CriminalAct.Status.COMPLETED:
+            act.bitacora_text = format_formal_bitacora(act)
+            act.save(update_fields=["bitacora_text"])
+        return Response(LootItemSerializer(item).data, status=status.HTTP_201_CREATED)
+
+
+class LootItemDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request, act_id: int, item_id: int):
+        item = get_object_or_404(LootItem, pk=item_id, act_id=act_id)
+        serializer = LootItemSerializer(item, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        if item.act.status == CriminalAct.Status.COMPLETED:
+            item.act.bitacora_text = format_formal_bitacora(item.act)
+            item.act.save(update_fields=["bitacora_text"])
+        return Response(serializer.data)
+
+    def delete(self, request, act_id: int, item_id: int):
+        item = get_object_or_404(LootItem, pk=item_id, act_id=act_id)
+        act = item.act
+        item.delete()
+        if act.status == CriminalAct.Status.COMPLETED:
+            act.bitacora_text = format_formal_bitacora(act)
+            act.save(update_fields=["bitacora_text"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TriggerAlert133View(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, act_id: int):
+        act = get_object_or_404(CriminalAct, pk=act_id)
+        used = bool(request.data.get("used", True))
+        custom_text = str(request.data.get("alert_133_text", "")).strip()
+
+        act.alert_133_used = used
+        act.alert_133_triggered_at = timezone.now() if used else None
+        act.alert_133_text = custom_text or format_alert_133(act)
+        act.save(
+            update_fields=["alert_133_used", "alert_133_triggered_at", "alert_133_text"]
+        )
+        return Response(CriminalActSerializer(act, context={"request": request}).data)
+
+
+class FinishCriminalActView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, act_id: int):
+        act = get_object_or_404(
+            CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
+            pk=act_id,
+        )
+        serializer = FinishCriminalActSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        now = timezone.now()
+        ended_at = act.ended_at or now
+        duration = max(0, int((ended_at - act.started_at).total_seconds()))
+
+        unit_payout = data["dealer_unit_payout"]
+        quantity = data["dealer_quantity"]
+        explicit_total = data.get("dirty_money_total")
+        if explicit_total is not None:
+            total_dirty_money = explicit_total
+        else:
+            total_dirty_money = unit_payout * quantity
+
+        act.status = CriminalAct.Status.COMPLETED
+        act.ended_at = ended_at
+        act.duration_seconds = duration
+        act.is_successful = data["is_successful"]
+        act.outcome_reason = data["outcome_reason"]
+        act.outcome_notes = data["outcome_notes"]
+        act.police_dip_count = data["police_dip_count"]
+        act.police_pn_count = data["police_pn_count"]
+        act.dealer_unit_payout = unit_payout
+        act.dealer_quantity = quantity
+        act.dirty_money_total = total_dirty_money
+        act.bitacora_style = data["bitacora_style"]
+        act.bitacora_text = format_formal_bitacora(act)
+        act.save()
+
+        return Response(CriminalActSerializer(act, context={"request": request}).data)
+
+
+class EvidenceUploadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, act_id: int):
+        act = get_object_or_404(CriminalAct, pk=act_id)
+        serializer = ActEvidenceImageSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        evidence = serializer.save(act=act)
+        return Response(
+            ActEvidenceImageSerializer(evidence, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class EvidenceDeleteView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, act_id: int, image_id: int):
+        evidence = get_object_or_404(ActEvidenceImage, pk=image_id, act_id=act_id)
+        if evidence.image:
+            evidence.image.delete(save=False)
+        evidence.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OperationsStatsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        completed = CriminalAct.objects.filter(status=CriminalAct.Status.COMPLETED)
+        agg = completed.aggregate(
+            total_completed=Count("id"),
+            total_dirty_money=Sum("dirty_money_total"),
+        )
+        wins = completed.filter(is_successful=True).count()
+        losses = completed.filter(is_successful=False).count()
+        in_progress = CriminalAct.objects.filter(
+            status=CriminalAct.Status.IN_PROGRESS
+        ).count()
+        return Response(
+            {
+                "in_progress": in_progress,
+                "total_completed": agg["total_completed"] or 0,
+                "wins": wins,
+                "losses": losses,
+                "total_dirty_money": agg["total_dirty_money"] or 0,
+            }
+        )

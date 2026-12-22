@@ -1,0 +1,234 @@
+from rest_framework import serializers
+
+from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
+
+
+class LootItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LootItem
+        fields = ["id", "name", "quantity", "created_at"]
+        read_only_fields = ["id", "created_at"]
+
+    def validate_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("El nombre del artículo es obligatorio.")
+        return cleaned
+
+    def validate_quantity(self, value: int) -> int:
+        if value < 1:
+            raise serializers.ValidationError("La cantidad debe ser al menos 1.")
+        return value
+
+
+class ActEvidenceImageSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ActEvidenceImage
+        fields = ["id", "image", "image_url", "caption", "uploaded_at"]
+        read_only_fields = ["id", "image_url", "uploaded_at"]
+
+    def get_image_url(self, obj: ActEvidenceImage) -> str:
+        if not obj.image:
+            return ""
+        request = self.context.get("request")
+        if request:
+            return request.build_absolute_uri(obj.image.url)
+        return obj.image.url
+
+
+class DiscordChannelConfigSerializer(serializers.ModelSerializer):
+    has_webhook = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DiscordChannelConfig
+        fields = [
+            "id",
+            "name",
+            "server_type",
+            "guild_id",
+            "delivery_mode",
+            "webhook_url",
+            "channel_id",
+            "is_default",
+            "is_active",
+            "has_webhook",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "has_webhook", "created_at", "updated_at"]
+
+    def get_has_webhook(self, obj: DiscordChannelConfig) -> bool:
+        return bool(obj.webhook_url)
+
+    def validate(self, attrs):
+        delivery_mode = attrs.get(
+            "delivery_mode",
+            self.instance.delivery_mode if self.instance else DiscordChannelConfig.DeliveryMode.WEBHOOK,
+        )
+        webhook_url = attrs.get(
+            "webhook_url",
+            self.instance.webhook_url if self.instance else "",
+        )
+        channel_id = attrs.get(
+            "channel_id",
+            self.instance.channel_id if self.instance else "",
+        )
+        if delivery_mode == DiscordChannelConfig.DeliveryMode.WEBHOOK and not webhook_url:
+            raise serializers.ValidationError(
+                {"webhook_url": "Debe ingresar la URL del Webhook de Discord."}
+            )
+        if delivery_mode == DiscordChannelConfig.DeliveryMode.BOT and not channel_id:
+            raise serializers.ValidationError(
+                {"channel_id": "Debe ingresar el ID del canal de Discord para el Bot."}
+            )
+        return attrs
+
+
+class CriminalActSerializer(serializers.ModelSerializer):
+    loot_items = LootItemSerializer(many=True, read_only=True)
+    evidence_images = ActEvidenceImageSerializer(many=True, read_only=True)
+    created_by_nickname = serializers.SerializerMethodField()
+    outcome_reason_label = serializers.CharField(
+        source="get_outcome_reason_display",
+        read_only=True,
+    )
+
+    class Meta:
+        model = CriminalAct
+        fields = [
+            "id",
+            "created_by_nickname",
+            "crime_type",
+            "participant_count",
+            "participant_nicknames",
+            "clothing_color",
+            "vehicle_model",
+            "vehicle_color",
+            "postal_code",
+            "entorno_text",
+            "status",
+            "started_at",
+            "ended_at",
+            "duration_seconds",
+            "alert_133_used",
+            "alert_133_triggered_at",
+            "alert_133_text",
+            "is_successful",
+            "outcome_reason",
+            "outcome_reason_label",
+            "outcome_notes",
+            "police_dip_count",
+            "police_pn_count",
+            "dealer_unit_payout",
+            "dealer_quantity",
+            "dirty_money_total",
+            "bitacora_style",
+            "bitacora_text",
+            "discord_published",
+            "discord_published_at",
+            "discord_channel_config",
+            "discord_message_id",
+            "discord_last_error",
+            "loot_items",
+            "evidence_images",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "created_by_nickname",
+            "entorno_text",
+            "status",
+            "started_at",
+            "ended_at",
+            "duration_seconds",
+            "alert_133_used",
+            "alert_133_triggered_at",
+            "alert_133_text",
+            "is_successful",
+            "outcome_reason",
+            "outcome_reason_label",
+            "outcome_notes",
+            "police_dip_count",
+            "police_pn_count",
+            "dealer_unit_payout",
+            "dealer_quantity",
+            "dirty_money_total",
+            "bitacora_text",
+            "discord_published",
+            "discord_published_at",
+            "discord_channel_config",
+            "discord_message_id",
+            "discord_last_error",
+            "loot_items",
+            "evidence_images",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_created_by_nickname(self, obj: CriminalAct) -> str:
+        if not obj.created_by:
+            return "Sistema"
+        profile = getattr(obj.created_by, "discord_profile", None)
+        if profile:
+            return profile.display_nickname
+        return obj.created_by.username
+
+
+class StartCriminalActSerializer(serializers.ModelSerializer):
+    participant_nicknames = serializers.ListField(
+        child=serializers.CharField(max_length=80),
+        allow_empty=False,
+    )
+
+    class Meta:
+        model = CriminalAct
+        fields = [
+            "crime_type",
+            "participant_count",
+            "participant_nicknames",
+            "clothing_color",
+            "vehicle_model",
+            "vehicle_color",
+            "postal_code",
+            "bitacora_style",
+        ]
+
+    def validate_participant_count(self, value: int) -> int:
+        if value < 1 or value > 50:
+            raise serializers.ValidationError("La cantidad de integrantes debe estar entre 1 y 50.")
+        return value
+
+    def validate_participant_nicknames(self, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value if item and item.strip()]
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Debe ingresar al menos un apodo de los integrantes participantes."
+            )
+        return cleaned
+
+    def validate(self, attrs):
+        count = attrs.get("participant_count", 1)
+        nicknames = attrs.get("participant_nicknames", [])
+        if len(nicknames) > count:
+            attrs["participant_count"] = len(nicknames)
+        return attrs
+
+
+class FinishCriminalActSerializer(serializers.Serializer):
+    is_successful = serializers.BooleanField()
+    outcome_reason = serializers.ChoiceField(choices=CriminalAct.OutcomeReason.choices)
+    outcome_notes = serializers.CharField(required=False, allow_blank=True, default="")
+    police_dip_count = serializers.IntegerField(min_value=0, default=0)
+    police_pn_count = serializers.IntegerField(min_value=0, default=0)
+    dealer_unit_payout = serializers.IntegerField(min_value=0, default=0)
+    dealer_quantity = serializers.IntegerField(min_value=0, default=1)
+    dirty_money_total = serializers.IntegerField(min_value=0, required=False, allow_null=True)
+    bitacora_style = serializers.ChoiceField(
+        choices=CriminalAct.BitacoraStyle.choices,
+        default=CriminalAct.BitacoraStyle.OFFICIAL,
+    )
+    publish_to_discord = serializers.BooleanField(default=False)
+    discord_channel_config_id = serializers.IntegerField(required=False, allow_null=True)

@@ -1,0 +1,246 @@
+from django.utils import timezone
+
+from .models import CriminalAct
+
+SPANISH_MONTHS = {
+    1: "enero",
+    2: "febrero",
+    3: "marzo",
+    4: "abril",
+    5: "mayo",
+    6: "junio",
+    7: "julio",
+    8: "agosto",
+    9: "septiembre",
+    10: "octubre",
+    11: "noviembre",
+    12: "diciembre",
+}
+
+AOD_ASCII_BANNER = (
+    " █████╗  ██████╗ ██████╗\n"
+    "██╔══██╗██╔═══██╗██╔══██╗\n"
+    "███████║██║   ██║██║  ██║\n"
+    "██╔══██║██║   ██║██║  ██║\n"
+    "██║  ██║╚██████╔╝██████╔╝\n"
+    "╚═╝  ╚═╝ ╚═════╝ ╚═════╝"
+)
+
+
+def format_currency(amount: int) -> str:
+    return f"${amount:,}".replace(",", ".")
+
+
+def format_duration(seconds: int | None) -> str:
+    if seconds is None:
+        return "No registrada"
+    total = max(0, int(seconds))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours} h {minutes:02d} min {secs:02d} seg"
+    if minutes > 0:
+        return f"{minutes} min {secs:02d} seg"
+    return f"{secs} seg"
+
+
+def format_nicknames(nicknames: list[str]) -> str:
+    cleaned = [str(n).strip() for n in (nicknames or []) if str(n).strip()]
+    if not cleaned:
+        return "No especificados"
+    if len(cleaned) == 1:
+        return cleaned[0]
+    if len(cleaned) == 2:
+        return f"{cleaned[0]} y {cleaned[1]}"
+    return f"{', '.join(cleaned[:-1])} y {cleaned[-1]}"
+
+
+def format_spanish_date(dt) -> str:
+    local_dt = timezone.localtime(dt)
+    month = SPANISH_MONTHS[local_dt.month]
+    return f"{local_dt.day} de {month} de {local_dt.year}"
+
+
+def format_spanish_time(dt) -> str:
+    local_dt = timezone.localtime(dt)
+    period = " (madrugada)" if 0 <= local_dt.hour < 6 else ""
+    return f"{local_dt.strftime('%H:%M')} horas{period}"
+
+
+def format_police_summary(dip_count: int, pn_count: int) -> str:
+    parts = []
+    if dip_count > 0:
+        parts.append(f"{dip_count} D.I.P.")
+    if pn_count > 0:
+        parts.append(f"{pn_count} P.N.")
+    if not parts:
+        return "Sin presencia policial"
+    return " y ".join(parts)
+
+
+def format_entorno(act: CriminalAct) -> str:
+    sujetos = "sujeto" if act.participant_count == 1 else "sujetos"
+    return (
+        f"/entorno Se reporta un presunto procedimiento delictual de {act.crime_type} "
+        f"en el CP {act.postal_code}. Se divisan {act.participant_count} {sujetos} con "
+        f"vestimenta de color {act.clothing_color}, desplazándose en un vehículo "
+        f"{act.vehicle_model} de color {act.vehicle_color}."
+    )
+
+
+def format_alert_133(act: CriminalAct) -> str:
+    sujetos = "el sujeto" if act.participant_count == 1 else f"los {act.participant_count} sujetos"
+    return (
+        f"/133 Se informa que {sujetos} con vestimenta de color {act.clothing_color} "
+        f"descendieron del vehículo {act.vehicle_model} de color {act.vehicle_color} "
+        f"en el CP {act.postal_code} y se disponen a abrir fuego para abatir a los "
+        f"oficiales presentes."
+    )
+
+
+def _build_outcome_narrative(act: CriminalAct) -> str:
+    date_str = format_spanish_date(act.started_at)
+    time_str = format_spanish_time(act.started_at)
+    police_str = format_police_summary(act.police_dip_count, act.police_pn_count)
+    reason = act.outcome_reason
+
+    if act.is_successful:
+        if reason == CriminalAct.OutcomeReason.GANARON_RINA:
+            detail = (
+                f"enfrentándose a {police_str}, logrando imponerse en el enfrentamiento "
+                "y asegurar la retirada del botín hacia la guarida"
+            )
+        elif reason == CriminalAct.OutcomeReason.ESCAPARON_PERSECUCION:
+            detail = (
+                f"tras la intervención de {police_str}, consiguiendo evadir exitosamente "
+                "la persecución policial y resguardar el botín en la guarida"
+            )
+        elif reason == CriminalAct.OutcomeReason.SIN_PRESENCIA_POLICIAL:
+            detail = (
+                "sin registrarse presencia policial en el sector ante los llamados "
+                "realizados, completando la extracción y retirada de manera ordenada"
+            )
+        else:
+            detail = (
+                f"con presencia registrada de {police_str}, culminando el procedimiento "
+                "de forma favorable para la organización"
+            )
+        return (
+            f"Se deja constancia formal de que el día {date_str}, a las {time_str}, "
+            f"integrantes de Angels of Death (AOD) ejecutaron el procedimiento "
+            f"correspondiente a {act.crime_type} (CP {act.postal_code}), {detail}."
+        )
+
+    if reason == CriminalAct.OutcomeReason.RESULTARON_ABATIDOS:
+        fail_detail = (
+            f"enfrentándose a {police_str}; no obstante, los integrantes resultaron "
+            "abatidos durante el procedimiento"
+        )
+    else:
+        fail_detail = (
+            f"enfrentándose a {police_str}, no logrando concretar la retirada "
+            "satisfactoria del procedimiento"
+        )
+    return (
+        f"Se deja constancia formal de que el día {date_str}, a las {time_str}, "
+        f"integrantes de Angels of Death (AOD) ejecutaron el procedimiento "
+        f"correspondiente a {act.crime_type} (CP {act.postal_code}), {fail_detail}."
+    )
+
+
+def _format_loot_lines(act: CriminalAct) -> list[str]:
+    lines: list[str] = []
+    if act.dirty_money_total > 0:
+        if act.dealer_unit_payout > 0 and act.dealer_quantity > 1:
+            lines.append(
+                f"• Dinero sucio (Dealer): {format_currency(act.dirty_money_total)} "
+                f"({act.dealer_quantity} × {format_currency(act.dealer_unit_payout)})"
+            )
+        else:
+            lines.append(
+                f"• Dinero sucio (Dealer): {format_currency(act.dirty_money_total)}"
+            )
+    for item in act.loot_items.all():
+        lines.append(f"• {item.quantity} {item.name}")
+    if not lines:
+        lines.append("• Sin botín registrado")
+    return lines
+
+
+def format_formal_bitacora(act: CriminalAct) -> str:
+    date_str = format_spanish_date(act.started_at)
+    time_str = format_spanish_time(act.started_at)
+    duration_str = format_duration(act.duration_seconds)
+    nicknames_str = format_nicknames(act.participant_nicknames)
+    police_str = format_police_summary(act.police_dip_count, act.police_pn_count)
+    reason_label = act.get_outcome_reason_display() if act.outcome_reason else "No especificado"
+    outcome_status = (
+        "PROCEDIMIENTO EXITOSO ✅" if act.is_successful else "PROCEDIMIENTO FALLIDO ❌"
+    )
+    outcome_short = "VICTORIA AOD" if act.is_successful else "DERROTA AOD"
+
+    if act.alert_133_used and act.alert_133_triggered_at:
+        alert_133_status = (
+            f"Utilizado ({timezone.localtime(act.alert_133_triggered_at).strftime('%H:%M')} hrs)"
+        )
+    elif act.alert_133_used:
+        alert_133_status = "Utilizado"
+    else:
+        alert_133_status = "No utilizado"
+
+    narrative = _build_outcome_narrative(act)
+    loot_block = "\n".join(_format_loot_lines(act))
+    notes_section = (
+        f"\n📝 OBSERVACIONES FORMALES\n{act.outcome_notes.strip()}\n"
+        if act.outcome_notes and act.outcome_notes.strip()
+        else ""
+    )
+
+    if act.bitacora_style == CriminalAct.BitacoraStyle.BANNER:
+        police_outcome = (
+            "SIN PRESENCIA"
+            if (act.police_dip_count == 0 and act.police_pn_count == 0)
+            else ("DERROTADA" if act.is_successful else "IMPUSO CONTROL")
+        )
+        return (
+            f"```\n{AOD_ASCII_BANNER}\n```\n"
+            f"**📋 BITÁCORA OFICIAL | ANGELS OF DEATH (AOD)**\n\n"
+            f"**PROCEDIMIENTO:** {act.crime_type} (CP {act.postal_code})\n"
+            f"**FECHA Y HORA:** {date_str} — {time_str}\n"
+            f"**DURACIÓN:** {duration_str}\n"
+            f"**RESULTADO:** {outcome_short} ({reason_label})\n"
+            f"**PARTICIPANTES ({act.participant_count}):** {nicknames_str}\n"
+            f"**VEHÍCULO / VESTIMENTA:** {act.vehicle_model} ({act.vehicle_color}) | Vestimenta {act.clothing_color}\n"
+            f"**PROTOCOLO /133:** {alert_133_status}\n"
+            f"**FUERZAS POLICIALES:** {police_str}\n\n"
+            f"{narrative}\n"
+            f"{notes_section}\n"
+            f"**💰 BOTÍN OBTENIDO**\n"
+            f"{loot_block}\n\n"
+            f"**ESTADO FINAL:** {outcome_status}\n"
+            f"**ORGANIZACIÓN:** ANGELS OF DEATH (AOD)\n"
+            f"**POLICÍA:** {police_outcome}\n\n"
+            f"*ANGELS OF DEATH — DEATH BEFORE DISHONOR.*"
+        )
+
+    return (
+        f"📋 **BITÁCORA OFICIAL | ANGELS OF DEATH (AOD)**\n\n"
+        f"**Fecha:** {date_str}\n"
+        f"**Hora de inicio:** {time_str}\n"
+        f"**Duración total:** {duration_str}\n"
+        f"**Organización:** Angels of Death (AOD)\n"
+        f"**Actividad:** Procedimiento a {act.crime_type} (CP {act.postal_code})\n"
+        f"**Integrantes ({act.participant_count}):** {nicknames_str}\n"
+        f"**Vestimenta y vehículo:** {act.clothing_color} | {act.vehicle_model} ({act.vehicle_color})\n"
+        f"**Protocolo /133:** {alert_133_status}\n"
+        f"**Presencia policial:** {police_str}\n\n"
+        f"🏆 **RESULTADO DEL PROCEDIMIENTO**\n"
+        f"{narrative}\n"
+        f"**Motivo registrado:** {reason_label}\n"
+        f"{notes_section}\n"
+        f"💰 **BOTÍN OBTENIDO**\n"
+        f"{loot_block}\n\n"
+        f"**Estado:** {outcome_status}\n\n"
+        f"**ANGELS OF DEATH — AOD**\n"
+        f"*Unidos por la hermandad, fuertes por la lealtad.*"
+    )

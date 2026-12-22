@@ -1,0 +1,206 @@
+import json
+import os
+import re
+from contextlib import ExitStack
+from dataclasses import dataclass
+
+import requests
+from django.conf import settings
+from django.utils import timezone
+
+from .formatters import format_formal_bitacora
+from .models import CriminalAct, DiscordChannelConfig
+
+DISCORD_API_BASE = "https://discord.com/api/v10"
+WEBHOOK_URL_PATTERN = re.compile(
+    r"^https://(?:ptb\.|canary\.)?(?:discord\.com|discordapp\.com)/api/webhooks/\d+/[A-Za-z0-9._-]+(?:\?.*)?$"
+)
+SNOWFLAKE_PATTERN = re.compile(r"^\d{15,22}$")
+
+
+class DiscordPublishError(Exception):
+    """Raised when sending a message to Discord fails."""
+
+
+@dataclass(frozen=True)
+class DiscordPublishResult:
+    message_id: str
+    channel_config: DiscordChannelConfig | None
+
+
+def is_valid_discord_webhook_url(url: str) -> bool:
+    return bool(url and WEBHOOK_URL_PATTERN.match(url.strip()))
+
+
+def is_valid_discord_snowflake(value: str) -> bool:
+    return bool(value and SNOWFLAKE_PATTERN.match(value.strip()))
+
+
+def resolve_channel_config(config_id: int | None = None) -> DiscordChannelConfig | None:
+    if config_id:
+        return DiscordChannelConfig.objects.filter(pk=config_id, is_active=True).first()
+    return (
+        DiscordChannelConfig.objects.filter(is_active=True, is_default=True).first()
+        or DiscordChannelConfig.objects.filter(is_active=True).first()
+    )
+
+
+def _build_payload(content: str, username: str = "Angels of Death | Bitácoras") -> dict:
+    if len(content) <= 2000:
+        return {"content": content, "username": username}
+    return {
+        "username": username,
+        "embeds": [
+            {
+                "title": "BITÁCORA OFICIAL | ANGELS OF DEATH (AOD)",
+                "description": content[:4090],
+                "color": 0xB91C1C,
+            }
+        ],
+    }
+
+
+def _send_webhook(webhook_url: str, content: str, image_paths: list[str]) -> str:
+    if not is_valid_discord_webhook_url(webhook_url):
+        raise DiscordPublishError(
+            "La URL del Webhook de Discord no es válida. Debe comenzar con https://discord.com/api/webhooks/."
+        )
+
+    separator = "&" if "?" in webhook_url else "?"
+    target_url = f"{webhook_url}{separator}wait=true"
+    payload = _build_payload(content)
+
+    try:
+        if image_paths:
+            with ExitStack() as stack:
+                files = {}
+                for index, path in enumerate(image_paths[:10]):
+                    if os.path.isfile(path):
+                        handle = stack.enter_context(open(path, "rb"))
+                        files[f"files[{index}]"] = (os.path.basename(path), handle)
+                response = requests.post(
+                    target_url,
+                    data={"payload_json": json.dumps(payload)},
+                    files=files,
+                    timeout=15,
+                )
+        else:
+            response = requests.post(target_url, json=payload, timeout=15)
+        response.raise_for_status()
+        data = response.json() if response.content else {}
+        return str(data.get("id", ""))
+    except requests.RequestException as exc:
+        raise DiscordPublishError(f"Error al publicar mediante Webhook de Discord: {exc}") from exc
+
+
+def _send_bot_message(channel_id: str, content: str, image_paths: list[str]) -> str:
+    token = settings.DISCORD_BOT_TOKEN
+    if not token:
+        raise DiscordPublishError(
+            "DISCORD_BOT_TOKEN no está configurado en el servidor para el envío mediante Bot."
+        )
+    if not is_valid_discord_snowflake(channel_id):
+        raise DiscordPublishError("El ID del canal de Discord no es válido.")
+
+    url = f"{DISCORD_API_BASE}/channels/{channel_id}/messages"
+    headers = {"Authorization": f"Bot {token}"}
+    payload = _build_payload(content)
+    payload.pop("username", None)
+
+    try:
+        if image_paths:
+            with ExitStack() as stack:
+                files = {}
+                for index, path in enumerate(image_paths[:10]):
+                    if os.path.isfile(path):
+                        handle = stack.enter_context(open(path, "rb"))
+                        files[f"files[{index}]"] = (os.path.basename(path), handle)
+                response = requests.post(
+                    url,
+                    headers=headers,
+                    data={"payload_json": json.dumps(payload)},
+                    files=files,
+                    timeout=15,
+                )
+        else:
+            response = requests.post(url, headers=headers, json=payload, timeout=15)
+        response.raise_for_status()
+        data = response.json() if response.content else {}
+        return str(data.get("id", ""))
+    except requests.RequestException as exc:
+        raise DiscordPublishError(f"Error al publicar mediante Bot de Discord: {exc}") from exc
+
+
+class DiscordPublisher:
+    @staticmethod
+    def publish_act(
+        act: CriminalAct,
+        channel_config: DiscordChannelConfig | None = None,
+    ) -> DiscordPublishResult:
+        if not act.bitacora_text:
+            act.bitacora_text = format_formal_bitacora(act)
+
+        image_paths = [
+            ev.image.path
+            for ev in act.evidence_images.all()
+            if ev.image and getattr(ev.image, "path", None)
+        ]
+
+        try:
+            if channel_config is not None:
+                if channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
+                    message_id = _send_bot_message(
+                        channel_config.channel_id,
+                        act.bitacora_text,
+                        image_paths,
+                    )
+                else:
+                    message_id = _send_webhook(
+                        channel_config.webhook_url,
+                        act.bitacora_text,
+                        image_paths,
+                    )
+            elif settings.DISCORD_AOD_WEBHOOK_URL:
+                message_id = _send_webhook(
+                    settings.DISCORD_AOD_WEBHOOK_URL,
+                    act.bitacora_text,
+                    image_paths,
+                )
+            else:
+                raise DiscordPublishError(
+                    "No hay ningún canal o Webhook de Discord configurado. "
+                    "Configure uno en la sección Configuración de Discord."
+                )
+        except DiscordPublishError as exc:
+            act.discord_last_error = str(exc)
+            act.save(update_fields=["discord_last_error"])
+            raise
+
+        act.discord_published = True
+        act.discord_published_at = timezone.now()
+        act.discord_channel_config = channel_config
+        act.discord_message_id = message_id
+        act.discord_last_error = ""
+        act.save(
+            update_fields=[
+                "bitacora_text",
+                "discord_published",
+                "discord_published_at",
+                "discord_channel_config",
+                "discord_message_id",
+                "discord_last_error",
+            ]
+        )
+        return DiscordPublishResult(message_id=message_id, channel_config=channel_config)
+
+    @staticmethod
+    def send_test_message(channel_config: DiscordChannelConfig) -> str:
+        content = (
+            "🔔 **VERIFICACIÓN DE CONEXIÓN | ANGELS OF DEATH (AOD)**\n"
+            f"Canal configurado correctamente: **{channel_config.name}** "
+            f"(Servidor `{channel_config.guild_id or 'N/A'}`).\n"
+            "La plataforma operativa AOD se encuentra enlazada para la emisión de bitácoras formales."
+        )
+        if channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
+            return _send_bot_message(channel_config.channel_id, content, [])
+        return _send_webhook(channel_config.webhook_url, content, [])

@@ -1,16 +1,24 @@
 from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import permissions, status
+from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.permissions import IsAODAdmin, IsAODMember
+
+from .discord_publisher import (
+    DiscordPublishError,
+    DiscordPublisher,
+    resolve_channel_config,
+)
 from .formatters import format_alert_133, format_entorno, format_formal_bitacora
-from .models import ActEvidenceImage, CriminalAct, LootItem
+from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
 from .serializers import (
     ActEvidenceImageSerializer,
     CriminalActSerializer,
+    DiscordChannelConfigSerializer,
     FinishCriminalActSerializer,
     LootItemSerializer,
     StartCriminalActSerializer,
@@ -18,7 +26,7 @@ from .serializers import (
 
 
 class CriminalActListCreateView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def get(self, request):
         queryset = CriminalAct.objects.select_related(
@@ -61,7 +69,7 @@ class CriminalActListCreateView(APIView):
 
 
 class CriminalActDetailView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def get(self, request, pk: int):
         act = get_object_or_404(
@@ -84,7 +92,7 @@ class CriminalActDetailView(APIView):
 
 
 class ActiveCriminalActView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def get(self, request):
         act = (
@@ -100,7 +108,7 @@ class ActiveCriminalActView(APIView):
 
 
 class LootItemListCreateView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def post(self, request, act_id: int):
         act = get_object_or_404(CriminalAct, pk=act_id)
@@ -114,7 +122,7 @@ class LootItemListCreateView(APIView):
 
 
 class LootItemDetailView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def patch(self, request, act_id: int, item_id: int):
         item = get_object_or_404(LootItem, pk=item_id, act_id=act_id)
@@ -137,7 +145,7 @@ class LootItemDetailView(APIView):
 
 
 class TriggerAlert133View(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def post(self, request, act_id: int):
         act = get_object_or_404(CriminalAct, pk=act_id)
@@ -154,7 +162,7 @@ class TriggerAlert133View(APIView):
 
 
 class FinishCriminalActView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def post(self, request, act_id: int):
         act = get_object_or_404(
@@ -172,10 +180,9 @@ class FinishCriminalActView(APIView):
         unit_payout = data["dealer_unit_payout"]
         quantity = data["dealer_quantity"]
         explicit_total = data.get("dirty_money_total")
-        if explicit_total is not None:
-            total_dirty_money = explicit_total
-        else:
-            total_dirty_money = unit_payout * quantity
+        total_dirty_money = (
+            explicit_total if explicit_total is not None else unit_payout * quantity
+        )
 
         act.status = CriminalAct.Status.COMPLETED
         act.ended_at = ended_at
@@ -192,11 +199,48 @@ class FinishCriminalActView(APIView):
         act.bitacora_text = format_formal_bitacora(act)
         act.save()
 
+        if data.get("publish_to_discord"):
+            config = resolve_channel_config(data.get("discord_channel_config_id"))
+            try:
+                DiscordPublisher.publish_act(act, config)
+            except DiscordPublishError:
+                pass  # Error is persisted on act.discord_last_error so the operation itself stays saved.
+
+        return Response(CriminalActSerializer(act, context={"request": request}).data)
+
+
+class PublishActDiscordView(APIView):
+    permission_classes = [IsAODMember]
+
+    def post(self, request, act_id: int):
+        act = get_object_or_404(
+            CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
+            pk=act_id,
+        )
+        style = request.data.get("bitacora_style")
+        if style in dict(CriminalAct.BitacoraStyle.choices):
+            act.bitacora_style = style
+            act.bitacora_text = format_formal_bitacora(act)
+            act.save(update_fields=["bitacora_style", "bitacora_text"])
+
+        config_id = request.data.get("discord_channel_config_id")
+        config = resolve_channel_config(config_id)
+        try:
+            DiscordPublisher.publish_act(act, config)
+        except DiscordPublishError as exc:
+            return Response(
+                {
+                    "detail": str(exc),
+                    "act": CriminalActSerializer(act, context={"request": request}).data,
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
         return Response(CriminalActSerializer(act, context={"request": request}).data)
 
 
 class EvidenceUploadView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request, act_id: int):
@@ -214,7 +258,7 @@ class EvidenceUploadView(APIView):
 
 
 class EvidenceDeleteView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def delete(self, request, act_id: int, image_id: int):
         evidence = get_object_or_404(ActEvidenceImage, pk=image_id, act_id=act_id)
@@ -225,7 +269,7 @@ class EvidenceDeleteView(APIView):
 
 
 class OperationsStatsView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def get(self, request):
         completed = CriminalAct.objects.filter(status=CriminalAct.Status.COMPLETED)
@@ -245,5 +289,71 @@ class OperationsStatsView(APIView):
                 "wins": wins,
                 "losses": losses,
                 "total_dirty_money": agg["total_dirty_money"] or 0,
+            }
+        )
+
+
+class DiscordChannelConfigListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [IsAODMember()]
+        return [IsAODAdmin()]
+
+    def get(self, request):
+        configs = DiscordChannelConfig.objects.all()
+        serializer = DiscordChannelConfigSerializer(
+            configs,
+            many=True,
+            context={"request": request},
+        )
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = DiscordChannelConfigSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        config = serializer.save()
+        return Response(
+            DiscordChannelConfigSerializer(config, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class DiscordChannelConfigDetailView(APIView):
+    permission_classes = [IsAODAdmin]
+
+    def patch(self, request, pk: int):
+        config = get_object_or_404(DiscordChannelConfig, pk=pk)
+        serializer = DiscordChannelConfigSerializer(
+            config,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, pk: int):
+        config = get_object_or_404(DiscordChannelConfig, pk=pk)
+        config.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class DiscordChannelTestView(APIView):
+    permission_classes = [IsAODAdmin]
+
+    def post(self, request, pk: int):
+        config = get_object_or_404(DiscordChannelConfig, pk=pk)
+        try:
+            message_id = DiscordPublisher.send_test_message(config)
+        except DiscordPublishError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(
+            {
+                "detail": "Mensaje de prueba enviado correctamente a Discord.",
+                "message_id": message_id,
             }
         )

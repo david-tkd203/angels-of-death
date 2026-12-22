@@ -4,12 +4,16 @@ from .views import (
     ActiveCriminalActView,
     CriminalActDetailView,
     CriminalActListCreateView,
+    DiscordChannelConfigDetailView,
+    DiscordChannelConfigListCreateView,
+    DiscordChannelTestView,
     EvidenceDeleteView,
     EvidenceUploadView,
     FinishCriminalActView,
     LootItemDetailView,
     LootItemListCreateView,
     OperationsStatsView,
+    PublishActDiscordView,
     TriggerAlert133View,
 )
 
@@ -35,6 +39,11 @@ urlpatterns = [
         name="act-finish",
     ),
     path(
+        "acts/<int:act_id>/publish-discord/",
+        PublishActDiscordView.as_view(),
+        name="act-publish-discord",
+    ),
+    path(
         "acts/<int:act_id>/evidence/",
         EvidenceUploadView.as_view(),
         name="act-evidence-upload",
@@ -43,5 +52,20 @@ urlpatterns = [
         "acts/<int:act_id>/evidence/<int:image_id>/",
         EvidenceDeleteView.as_view(),
         name="act-evidence-delete",
+    ),
+    path(
+        "discord-channels/",
+        DiscordChannelConfigListCreateView.as_view(),
+        name="discord-channel-list",
+    ),
+    path(
+        "discord-channels/<int:pk>/",
+        DiscordChannelConfigDetailView.as_view(),
+        name="discord-channel-detail",
+    ),
+    path(
+        "discord-channels/<int:pk>/test/",
+        DiscordChannelTestView.as_view(),
+        name="discord-channel-test",
     ),
 ]

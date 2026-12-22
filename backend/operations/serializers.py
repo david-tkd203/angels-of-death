@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from .discord_publisher import is_valid_discord_snowflake, is_valid_discord_webhook_url
 from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
 
 
@@ -62,6 +63,17 @@ class DiscordChannelConfigSerializer(serializers.ModelSerializer):
     def get_has_webhook(self, obj: DiscordChannelConfig) -> bool:
         return bool(obj.webhook_url)
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        is_admin = False
+        if request and request.user and request.user.is_authenticated:
+            profile = getattr(request.user, "discord_profile", None)
+            is_admin = bool(profile and profile.is_aod_admin) or request.user.is_staff
+        if not is_admin and data.get("webhook_url"):
+            data["webhook_url"] = ""
+        return data
+
     def validate(self, attrs):
         delivery_mode = attrs.get(
             "delivery_mode",
@@ -75,14 +87,29 @@ class DiscordChannelConfigSerializer(serializers.ModelSerializer):
             "channel_id",
             self.instance.channel_id if self.instance else "",
         )
-        if delivery_mode == DiscordChannelConfig.DeliveryMode.WEBHOOK and not webhook_url:
-            raise serializers.ValidationError(
-                {"webhook_url": "Debe ingresar la URL del Webhook de Discord."}
-            )
-        if delivery_mode == DiscordChannelConfig.DeliveryMode.BOT and not channel_id:
-            raise serializers.ValidationError(
-                {"channel_id": "Debe ingresar el ID del canal de Discord para el Bot."}
-            )
+        if delivery_mode == DiscordChannelConfig.DeliveryMode.WEBHOOK:
+            if not webhook_url:
+                raise serializers.ValidationError(
+                    {"webhook_url": "Debe ingresar la URL del Webhook de Discord."}
+                )
+            if not is_valid_discord_webhook_url(webhook_url):
+                raise serializers.ValidationError(
+                    {
+                        "webhook_url": (
+                            "La URL del Webhook debe corresponder a un endpoint oficial de Discord "
+                            "(https://discord.com/api/webhooks/...)."
+                        )
+                    }
+                )
+        if delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
+            if not channel_id:
+                raise serializers.ValidationError(
+                    {"channel_id": "Debe ingresar el ID del canal de Discord para el Bot."}
+                )
+            if not is_valid_discord_snowflake(channel_id):
+                raise serializers.ValidationError(
+                    {"channel_id": "El ID del canal debe ser un número Snowflake válido de Discord."}
+                )
         return attrs
 
 

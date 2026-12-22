@@ -1,6 +1,7 @@
 from io import BytesIO
 from datetime import timedelta
 import tempfile
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -11,7 +12,7 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from accounts.models import DiscordProfile
-from .models import CriminalAct, LootItem
+from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
 
 
 def _make_test_image(name: str = "evidencia.png") -> SimpleUploadedFile:
@@ -225,3 +226,163 @@ class CriminalActWorkflowTests(TestCase):
         self.assertIn("Resultaron abatidos", bitacora)
         self.assertIn("Azazel, Penumbra y Clona", bitacora)
         self.assertIn("DEATH BEFORE DISHONOR", bitacora)
+
+
+class DiscordPublishingAndConfigTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username="discord_563180352911310853",
+            is_staff=True,
+        )
+        DiscordProfile.objects.create(
+            user=self.admin_user,
+            discord_id="563180352911310853",
+            discord_username="aod_leader",
+            nickname="Azazel",
+            is_aod_member=True,
+            is_nacion_rp_member=True,
+            is_aod_admin=True,
+        )
+        self.member_user = User.objects.create_user(username="discord_222333444555666777")
+        DiscordProfile.objects.create(
+            user=self.member_user,
+            discord_id="222333444555666777",
+            discord_username="penumbra",
+            nickname="Penumbra",
+            is_aod_member=True,
+            is_nacion_rp_member=True,
+            is_aod_admin=False,
+        )
+        self.client = APIClient()
+
+    def test_channel_config_rejects_non_discord_webhook_url_ssrf(self):
+        self.client.force_authenticate(user=self.admin_user)
+        res = self.client.post(
+            reverse("discord-channel-list"),
+            {
+                "name": "Malicioso",
+                "server_type": DiscordChannelConfig.ServerType.AOD_INTERNAL,
+                "delivery_mode": DiscordChannelConfig.DeliveryMode.WEBHOOK,
+                "webhook_url": "http://169.254.169.254/latest/meta-data/",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("webhook_url", res.data)
+
+    def test_channel_config_admin_crud_and_member_webhook_masking(self):
+        self.client.force_authenticate(user=self.admin_user)
+        valid_webhook = "https://discord.com/api/webhooks/123456789012345678/abcDEF_token-123"
+        create_res = self.client.post(
+            reverse("discord-channel-list"),
+            {
+                "name": "Bitácoras AOD",
+                "server_type": DiscordChannelConfig.ServerType.AOD_INTERNAL,
+                "guild_id": "1572216667205804065",
+                "delivery_mode": DiscordChannelConfig.DeliveryMode.WEBHOOK,
+                "webhook_url": valid_webhook,
+                "is_default": True,
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 201)
+        self.assertEqual(create_res.data["webhook_url"], valid_webhook)
+
+        # Regular member can see the channel to pick it, but webhook secret is masked
+        self.client.force_authenticate(user=self.member_user)
+        list_res = self.client.get(reverse("discord-channel-list"))
+        self.assertEqual(list_res.status_code, 200)
+        self.assertEqual(len(list_res.data), 1)
+        self.assertEqual(list_res.data[0]["webhook_url"], "")
+        self.assertTrue(list_res.data[0]["has_webhook"])
+
+        # Regular member cannot create or delete channels
+        forbidden_create = self.client.post(
+            reverse("discord-channel-list"),
+            {
+                "name": "Unauthorized",
+                "delivery_mode": DiscordChannelConfig.DeliveryMode.WEBHOOK,
+                "webhook_url": valid_webhook,
+            },
+            format="json",
+        )
+        self.assertEqual(forbidden_create.status_code, 403)
+
+    @patch("operations.discord_publisher.requests.post")
+    def test_publish_act_via_webhook_with_evidence_image_multipart(self, mock_post):
+        mock_response = MagicMock()
+        mock_response.content = b'{"id": "987654321098765432"}'
+        mock_response.json.return_value = {"id": "987654321098765432"}
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        config = DiscordChannelConfig.objects.create(
+            name="Bitácoras AOD",
+            server_type=DiscordChannelConfig.ServerType.AOD_INTERNAL,
+            guild_id="1572216667205804065",
+            delivery_mode=DiscordChannelConfig.DeliveryMode.WEBHOOK,
+            webhook_url="https://discord.com/api/webhooks/123456789012345678/abcDEF_token-123",
+            is_default=True,
+        )
+        act = CriminalAct.objects.create(
+            created_by=self.admin_user,
+            crime_type="24/7",
+            participant_count=2,
+            participant_nicknames=["Azazel", "Penumbra"],
+            clothing_color="Negro",
+            vehicle_model="Kamacho",
+            vehicle_color="Negro",
+            postal_code="4010",
+            status=CriminalAct.Status.COMPLETED,
+            is_successful=True,
+            outcome_reason=CriminalAct.OutcomeReason.ESCAPARON_PERSECUCION,
+            dirty_money_total=1994934,
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                ActEvidenceImage.objects.create(
+                    act=act,
+                    image=_make_test_image("botin.png"),
+                    caption="Botín en guarida",
+                )
+                res = self.client.post(
+                    reverse("act-publish-discord", args=[act.id]),
+                    {"discord_channel_config_id": config.id},
+                    format="json",
+                )
+
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data["discord_published"])
+        self.assertEqual(res.data["discord_message_id"], "987654321098765432")
+        self.assertTrue(mock_post.called)
+        call_kwargs = mock_post.call_args.kwargs
+        self.assertIn("files", call_kwargs)
+        self.assertIn("files[0]", call_kwargs["files"])
+        self.assertIn("payload_json", call_kwargs["data"])
+
+    @patch("operations.discord_publisher.requests.post")
+    @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")
+    def test_send_test_message_via_bot_channel(self, mock_post):
+        mock_response = MagicMock()
+        mock_response.content = b'{"id": "111111111111111111"}'
+        mock_response.json.return_value = {"id": "111111111111111111"}
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        config = DiscordChannelConfig.objects.create(
+            name="Canal Bot AOD",
+            server_type=DiscordChannelConfig.ServerType.AOD_INTERNAL,
+            guild_id="1572216667205804065",
+            delivery_mode=DiscordChannelConfig.DeliveryMode.BOT,
+            channel_id="1572216667205804099",
+        )
+        self.client.force_authenticate(user=self.admin_user)
+        res = self.client.post(reverse("discord-channel-test", args=[config.id]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["message_id"], "111111111111111111")
+        self.assertEqual(
+            mock_post.call_args.kwargs["headers"]["Authorization"],
+            "Bot bot-secret-token",
+        )

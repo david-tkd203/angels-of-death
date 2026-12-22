@@ -16,6 +16,7 @@ backend/.env
 frontend/node_modules/
 frontend/dist/
 frontend/.env
+*.tsbuildinfo
 *.log
 
 # OS / IDE

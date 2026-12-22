@@ -12,6 +12,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import DiscordProfile
+from .permissions import IsAODMember
 from .serializers import DiscordProfileSerializer, MemberSummarySerializer
 from .services import DiscordOAuthError, DiscordOAuthService
 
@@ -41,8 +42,8 @@ def _upsert_discord_user(
         profile.is_nacion_rp_member = is_nacion_rp_member
         profile.is_aod_admin = is_aod_admin
         profile.save()
-        if is_aod_admin and not user.is_staff:
-            user.is_staff = True
+        if not user.is_superuser and user.is_staff != is_aod_admin:
+            user.is_staff = is_aod_admin
             user.save(update_fields=["is_staff"])
         return user, profile
 
@@ -54,8 +55,8 @@ def _upsert_discord_user(
             "is_staff": is_aod_admin,
         },
     )
-    if is_aod_admin and not user.is_staff:
-        user.is_staff = True
+    if not user.is_superuser and user.is_staff != is_aod_admin:
+        user.is_staff = is_aod_admin
         user.save(update_fields=["is_staff"])
 
     profile = DiscordProfile.objects.create(
@@ -86,7 +87,7 @@ class AuthConfigView(APIView):
         return Response(
             {
                 "discord_oauth_enabled": DiscordOAuthService.is_configured(),
-                "dev_auth_enabled": settings.ALLOW_DEV_AUTH,
+                "dev_auth_enabled": bool(settings.DEBUG and settings.ALLOW_DEV_AUTH),
                 "aod_guild_id": settings.DISCORD_AOD_GUILD_ID,
                 "nacion_rp_guild_id": settings.DISCORD_NACION_RP_GUILD_ID,
             }
@@ -119,6 +120,7 @@ class DiscordCallbackView(APIView):
     def get(self, request):
         error = request.GET.get("error")
         if error:
+            request.session.pop("discord_oauth_state", None)
             return self._redirect_error("oauth_cancelled")
 
         code = request.GET.get("code")
@@ -173,7 +175,7 @@ class DevLoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        if not settings.ALLOW_DEV_AUTH:
+        if not (settings.DEBUG and settings.ALLOW_DEV_AUTH):
             return Response(
                 {"detail": "El acceso de desarrollo está deshabilitado."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -210,7 +212,7 @@ class DevLoginView(APIView):
 
 
 class CurrentUserView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def get(self, request):
         profile = getattr(request.user, "discord_profile", None)
@@ -243,7 +245,7 @@ class LogoutView(APIView):
 
 
 class MemberDirectoryView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAODMember]
 
     def get(self, request):
         members = DiscordProfile.objects.filter(is_aod_member=True)

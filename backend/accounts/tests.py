@@ -120,7 +120,7 @@ class DiscordAuthTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
-    @override_settings(ALLOW_DEV_AUTH=True)
+    @override_settings(DEBUG=True, ALLOW_DEV_AUTH=True)
     def test_dev_login_and_profile_patch_prevents_privilege_escalation(self):
         login_res = self.client.post(
             reverse("dev-login"),
@@ -141,3 +141,90 @@ class DiscordAuthTests(TestCase):
 
         profile = DiscordProfile.objects.get(discord_id="111222333444555666")
         self.assertFalse(profile.is_aod_admin)
+
+    @override_settings(DEBUG=False, ALLOW_DEV_AUTH=True)
+    def test_dev_login_fails_closed_when_debug_is_false(self):
+        response = self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Attacker"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    @patch("accounts.views.DiscordOAuthService.fetch_guilds")
+    @patch("accounts.views.DiscordOAuthService.fetch_user")
+    @patch("accounts.views.DiscordOAuthService.exchange_code")
+    def test_discord_callback_pops_state_prevents_replay_and_grants_non_admin_member(
+        self, mock_exchange, mock_user, mock_guilds
+    ):
+        mock_exchange.return_value = "token-member"
+        mock_user.return_value = {
+            "id": "222333444555666777",
+            "username": "penumbra_rp",
+            "global_name": "Penumbra",
+            "avatar": None,
+        }
+        mock_guilds.return_value = [{"id": "1572216667205804065"}]
+
+        session = self.client.session
+        session["discord_oauth_state"] = "one-time-state"
+        session.save()
+
+        first = self.client.get(
+            reverse("discord-callback"),
+            {"code": "code-1", "state": "one-time-state"},
+        )
+        self.assertEqual(first.status_code, 302)
+        self.assertNotIn("auth_error", first["Location"])
+        self.assertNotIn("discord_oauth_state", self.client.session)
+
+        profile = DiscordProfile.objects.get(discord_id="222333444555666777")
+        self.assertTrue(profile.is_aod_member)
+        self.assertFalse(profile.is_aod_admin)
+        self.assertFalse(profile.user.is_staff)
+
+        replay = self.client.get(
+            reverse("discord-callback"),
+            {"code": "code-1", "state": "one-time-state"},
+        )
+        self.assertEqual(replay.status_code, 302)
+        self.assertIn("auth_error=invalid_oauth_state", replay["Location"])
+
+    @patch("accounts.views.DiscordOAuthService.fetch_guilds")
+    @patch("accounts.views.DiscordOAuthService.fetch_user")
+    @patch("accounts.views.DiscordOAuthService.exchange_code")
+    def test_admin_revocation_clears_is_staff_on_relogin(
+        self, mock_exchange, mock_user, mock_guilds
+    ):
+        mock_exchange.return_value = "token-owner"
+        mock_user.return_value = {
+            "id": "563180352911310853",
+            "username": "aod_leader",
+            "global_name": "Azazel",
+            "avatar": None,
+        }
+        mock_guilds.return_value = [{"id": "1572216667205804065"}]
+
+        session = self.client.session
+        session["discord_oauth_state"] = "state-1"
+        session.save()
+        self.client.get(reverse("discord-callback"), {"code": "c1", "state": "state-1"})
+
+        profile = DiscordProfile.objects.get(discord_id="563180352911310853")
+        self.assertTrue(profile.user.is_staff)
+
+        with override_settings(DISCORD_ADMIN_USER_IDS=[]):
+            session = self.client.session
+            session["discord_oauth_state"] = "state-2"
+            session.save()
+            self.client.get(reverse("discord-callback"), {"code": "c2", "state": "state-2"})
+
+        profile.refresh_from_db()
+        profile.user.refresh_from_db()
+        self.assertFalse(profile.is_aod_admin)
+        self.assertFalse(profile.user.is_staff)
+
+    def test_unauthenticated_requests_are_rejected(self):
+        self.assertEqual(self.client.get(reverse("auth-me")).status_code, 403)
+        self.assertEqual(self.client.patch(reverse("auth-me"), {"nickname": "X"}).status_code, 403)
+        self.assertEqual(self.client.get(reverse("auth-members")).status_code, 403)

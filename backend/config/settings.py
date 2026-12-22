@@ -106,6 +106,8 @@ CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -140,5 +142,9 @@ DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()
 DISCORD_AOD_WEBHOOK_URL = os.getenv("DISCORD_AOD_WEBHOOK_URL", "").strip()
 DISCORD_NACION_RP_WEBHOOK_URL = os.getenv("DISCORD_NACION_RP_WEBHOOK_URL", "").strip()
 
-# Explicit local development auth fallback (never enable in production)
-ALLOW_DEV_AUTH = os.getenv("ALLOW_DEV_AUTH", "True").lower() in ("1", "true", "yes")
+# Explicit local development auth fallback (fails closed whenever DEBUG=False)
+ALLOW_DEV_AUTH = DEBUG and os.getenv("ALLOW_DEV_AUTH", "False").lower() in (
+    "1",
+    "true",
+    "yes",
+)

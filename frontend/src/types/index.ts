@@ -1,0 +1,154 @@
+export interface AuthConfig {
+  discord_oauth_enabled: boolean;
+  dev_auth_enabled: boolean;
+  aod_guild_id: string;
+  nacion_rp_guild_id: string;
+}
+
+export interface DiscordProfile {
+  discord_id: string;
+  discord_username: string;
+  nickname: string;
+  display_nickname: string;
+  avatar_url: string;
+  is_aod_member: boolean;
+  is_nacion_rp_member: boolean;
+  is_aod_admin: boolean;
+}
+
+export interface MemberSummary {
+  discord_id: string;
+  discord_username: string;
+  nickname: string;
+  display_nickname: string;
+  avatar_url: string;
+  is_aod_admin: boolean;
+}
+
+export interface LootItem {
+  id: number;
+  name: string;
+  quantity: number;
+  created_at: string;
+}
+
+export interface ActEvidenceImage {
+  id: number;
+  image: string;
+  image_url: string;
+  caption: string;
+  uploaded_at: string;
+}
+
+export type ActStatus = "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+
+export type OutcomeReason =
+  | "GANARON_RINA"
+  | "ESCAPARON_PERSECUCION"
+  | "RESULTARON_ABATIDOS"
+  | "SIN_PRESENCIA_POLICIAL"
+  | "OTRO";
+
+export type BitacoraStyle = "OFFICIAL" | "BANNER";
+
+export interface CriminalAct {
+  id: number;
+  created_by_nickname: string;
+  crime_type: string;
+  participant_count: number;
+  participant_nicknames: string[];
+  clothing_color: string;
+  vehicle_model: string;
+  vehicle_color: string;
+  postal_code: string;
+  entorno_text: string;
+  status: ActStatus;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number | null;
+  alert_133_used: boolean;
+  alert_133_triggered_at: string | null;
+  alert_133_text: string;
+  is_successful: boolean | null;
+  outcome_reason: OutcomeReason | "";
+  outcome_reason_label: string;
+  outcome_notes: string;
+  police_dip_count: number;
+  police_pn_count: number;
+  dealer_unit_payout: number;
+  dealer_quantity: number;
+  dirty_money_total: number;
+  bitacora_style: BitacoraStyle;
+  bitacora_text: string;
+  discord_published: boolean;
+  discord_published_at: string | null;
+  discord_channel_config: number | null;
+  discord_message_id: string;
+  discord_last_error: string;
+  loot_items: LootItem[];
+  evidence_images: ActEvidenceImage[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StartActPayload {
+  crime_type: string;
+  participant_count: number;
+  participant_nicknames: string[];
+  clothing_color: string;
+  vehicle_model: string;
+  vehicle_color: string;
+  postal_code: string;
+  bitacora_style?: BitacoraStyle;
+}
+
+export interface FinishActPayload {
+  is_successful: boolean;
+  outcome_reason: OutcomeReason;
+  outcome_notes: string;
+  police_dip_count: number;
+  police_pn_count: number;
+  dealer_unit_payout: number;
+  dealer_quantity: number;
+  dirty_money_total?: number | null;
+  bitacora_style: BitacoraStyle;
+  publish_to_discord: boolean;
+  discord_channel_config_id?: number | null;
+}
+
+export interface OperationsStats {
+  in_progress: number;
+  total_completed: number;
+  wins: number;
+  losses: number;
+  total_dirty_money: number;
+}
+
+export type ServerType = "AOD_INTERNAL" | "NACION_RP" | "CUSTOM";
+export type DeliveryMode = "WEBHOOK" | "BOT";
+
+export interface DiscordChannelConfig {
+  id: number;
+  name: string;
+  server_type: ServerType;
+  guild_id: string;
+  delivery_mode: DeliveryMode;
+  webhook_url: string;
+  channel_id: string;
+  is_default: boolean;
+  is_active: boolean;
+  has_webhook: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DiscordChannelConfigPayload {
+  name: string;
+  server_type: ServerType;
+  guild_id: string;
+  delivery_mode: DeliveryMode;
+  webhook_url?: string;
+  channel_id?: string;
+  is_default: boolean;
+  is_active: boolean;
+}

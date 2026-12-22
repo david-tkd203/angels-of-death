@@ -1,0 +1,56 @@
+export function formatStopwatch(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (hours > 0) {
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  }
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function formatDurationLabel(totalSeconds: number | null): string {
+  if (totalSeconds === null || totalSeconds === undefined) return "—";
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const seconds = safe % 60;
+  if (hours > 0) return `${hours} h ${minutes} min ${seconds} seg`;
+  if (minutes > 0) return `${minutes} min ${seconds} seg`;
+  return `${seconds} seg`;
+}
+
+export function formatCurrency(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.max(0, Math.round(amount)) : 0;
+  return `$${safe.toLocaleString("es-CL")}`;
+}
+
+export function buildEntornoPreview(params: {
+  crimeType: string;
+  participantCount: number;
+  clothingColor: string;
+  vehicleModel: string;
+  vehicleColor: string;
+  postalCode: string;
+}): string {
+  const sujetos = params.participantCount === 1 ? "sujeto" : "sujetos";
+  const crime = params.crimeType.trim() || "[Tipo de delito]";
+  const cp = params.postalCode.trim() || "[CP]";
+  const clothing = params.clothingColor.trim() || "[Color de vestimenta]";
+  const vehicle = params.vehicleModel.trim() || "[Modelo del vehículo]";
+  const vehicleColor = params.vehicleColor.trim() || "[Color del vehículo]";
+  return `/entorno Se reporta un presunto procedimiento delictual de ${crime} en el CP ${cp}. Se divisan ${params.participantCount} ${sujetos} con vestimenta de color ${clothing}, desplazándose en un vehículo ${vehicle} de color ${vehicleColor}.`;
+}
+
+export function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Intl.DateTimeFormat("es-CL", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}

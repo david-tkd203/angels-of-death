@@ -1,0 +1,176 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { ActForm } from "../components/ActForm";
+import { FinishActModal } from "../components/FinishActModal";
+import { LiveOperationPanel } from "../components/LiveOperationPanel";
+import type { CriminalAct } from "../types";
+import {
+  buildEntornoPreview,
+  formatCurrency,
+  formatStopwatch,
+} from "../utils/formatters";
+
+const SAMPLE_ACT: CriminalAct = {
+  id: 1,
+  created_by_nickname: "Azazel",
+  crime_type: "Banco Fleeca",
+  participant_count: 2,
+  participant_nicknames: ["Azazel", "Penumbra"],
+  clothing_color: "Negro y rojo",
+  vehicle_model: "Kamacho",
+  vehicle_color: "Negro mate",
+  postal_code: "7050",
+  entorno_text:
+    "/entorno Se reporta un presunto procedimiento delictual de Banco Fleeca en el CP 7050.",
+  status: "IN_PROGRESS",
+  started_at: new Date(Date.now() - 125_000).toISOString(),
+  ended_at: null,
+  duration_seconds: null,
+  alert_133_used: false,
+  alert_133_triggered_at: null,
+  alert_133_text:
+    "/133 Se informa que los 2 sujetos descendieron del vehículo Kamacho y se disponen a abrir fuego para abatir a los oficiales presentes.",
+  is_successful: null,
+  outcome_reason: "",
+  outcome_reason_label: "",
+  outcome_notes: "",
+  police_dip_count: 0,
+  police_pn_count: 0,
+  dealer_unit_payout: 0,
+  dealer_quantity: 1,
+  dirty_money_total: 0,
+  bitacora_style: "OFFICIAL",
+  bitacora_text: "",
+  discord_published: false,
+  discord_published_at: null,
+  discord_channel_config: null,
+  discord_message_id: "",
+  discord_last_error: "",
+  loot_items: [{ id: 10, name: "Lingotes de oro", quantity: 20, created_at: "" }],
+  evidence_images: [],
+  created_at: "",
+  updated_at: "",
+};
+
+describe("formatters", () => {
+  it("formats stopwatch and currency accurately", () => {
+    expect(formatStopwatch(65)).toBe("01:05");
+    expect(formatStopwatch(3661)).toBe("01:01:01");
+    expect(formatCurrency(1994934)).toContain("1.994.934");
+  });
+
+  it("builds a formal /entorno preview", () => {
+    const text = buildEntornoPreview({
+      crimeType: "24/7",
+      participantCount: 3,
+      clothingColor: "Negro",
+      vehicleModel: "Kamacho",
+      vehicleColor: "Rojo",
+      postalCode: "3012",
+    });
+    expect(text).toContain("/entorno");
+    expect(text).toContain("24/7");
+    expect(text).toContain("CP 3012");
+    expect(text).toContain("Kamacho");
+  });
+});
+
+describe("Criminal Act live UI workflow", () => {
+  it("submits ActForm with member nicknames and entorno details", async () => {
+    const onStart = vi.fn().mockResolvedValue(undefined);
+    render(<ActForm defaultNickname="Azazel" members={[]} onStart={onStart} />);
+
+    fireEvent.change(screen.getByLabelText(/Código Postal/i), {
+      target: { value: "7050" },
+    });
+    fireEvent.change(screen.getByLabelText(/Modelo del vehículo/i), {
+      target: { value: "Kamacho" },
+    });
+    fireEvent.change(screen.getByLabelText(/Color de la camioneta/i), {
+      target: { value: "Negro mate" },
+    });
+
+    const nickInput = screen.getByPlaceholderText(/Escribir apodo/i);
+    fireEvent.change(nickInput, { target: { value: "Penumbra" } });
+    fireEvent.click(screen.getByRole("button", { name: /Agregar/i }));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Enviar entorno e iniciar cronómetro/i }),
+    );
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        postal_code: "7050",
+        vehicle_model: "Kamacho",
+        vehicle_color: "Negro mate",
+        participant_nicknames: ["Azazel", "Penumbra"],
+      }),
+    );
+  });
+
+  it("renders LiveOperationPanel stopwatch, loot list, parallel /133 and finish button", async () => {
+    const onToggle133 = vi.fn().mockResolvedValue(undefined);
+    const onOpenFinish = vi.fn();
+
+    render(
+      <LiveOperationPanel
+        act={SAMPLE_ACT}
+        onAddLoot={vi.fn().mockResolvedValue(undefined)}
+        onUpdateLoot={vi.fn().mockResolvedValue(undefined)}
+        onDeleteLoot={vi.fn().mockResolvedValue(undefined)}
+        onToggleAlert133={onToggle133}
+        onOpenFinishModal={onOpenFinish}
+      />,
+    );
+
+    expect(screen.getByTestId("live-stopwatch").textContent).toMatch(/^\d{2}:\d{2}/);
+    expect(screen.getByText("Lingotes de oro")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Activar y copiar \/133/i }));
+    await waitFor(() =>
+      expect(onToggle133).toHaveBeenCalledWith(true, expect.stringContaining("/133")),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Delito terminado/i }));
+    expect(onOpenFinish).toHaveBeenCalledTimes(1);
+  });
+
+  it("calculates dealer dirty money total in FinishActModal and submits outcome reason", async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    render(
+      <FinishActModal
+        act={SAMPLE_ACT}
+        channels={[]}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Escaparon de la persecución/i }));
+    fireEvent.change(screen.getByLabelText(/Cuánto entrega el dealer en dinero sucio/i), {
+      target: { value: "2550000" },
+    });
+    fireEvent.change(screen.getByLabelText(/Cantidad correspondiente/i), {
+      target: { value: "20" },
+    });
+
+    expect(screen.getByText(/51\.000\.000/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Confirmar y generar bitácora/i }),
+    );
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        is_successful: true,
+        outcome_reason: "ESCAPARON_PERSECUCION",
+        dealer_unit_payout: 2550000,
+        dealer_quantity: 20,
+        dirty_money_total: 51000000,
+      }),
+      [],
+    );
+  });
+});

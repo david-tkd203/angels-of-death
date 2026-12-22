@@ -56,11 +56,11 @@ Test runners: backend/.venv/Scripts/python.exe backend/manage.py test | npm --pr
 
 ## Tasks
 
-- [ ] **T1** (S1): Scaffold repo (`.gitignore`, Django project `backend/`), implement `accounts` app (Discord OAuth2, AOD guild `1572216667205804065` check, admin `563180352911310853`, dev auth fallback) + Django tests | route: inline | risk: item 2 (auth/security — independent verifier after commit) | commit: pending
-- [ ] **T2** (S2, S3, S4, S5, S6): Implement Django `operations` app (models, formal `/entorno`, `/133`, and AOD Bitácora formatters, REST endpoints, image upload handling) + TDD unit & API tests | route: inline | risk: none | commit: pending
-- [ ] **T3** (S7): Implement Discord Webhook & Bot publisher with multipart evidence image attachments, channel config admin API, test-connection endpoint + mocked tests | route: inline | risk: none | commit: pending
-- [ ] **T4** (S1, S2, S3, S4, S5, S6): Scaffold React + Vite + TypeScript frontend with dark tactical AOD UI, Discord OAuth2 + dev login, and complete live Acto Delictual workflow (entorno + persistent timer + live loot + parallel `/133` + Finish Modal + formal Bitácora preview) | route: inline | risk: none | commit: pending
-- [ ] **T5** (S6, S7): Add Bitácora History view, Admin Discord Config view, Vitest tests, complete `README.md` setup guide, and full end-to-end verification | route: inline | risk: none | commit: pending
+- [x] **T1** (S1): Scaffold repo (`.gitignore`, Django project `backend/`), implement `accounts` app (Discord OAuth2, AOD guild `1572216667205804065` check, admin `563180352911310853`, fail-closed dev auth fallback, `IsAODMember`/`IsAODAdmin` permissions) + Django tests | route: inline | risk: item 2 (auth/security — independent verifier PASS on `fa47d4c`) | commits: `8c61cdb`, `fa47d4c`
+- [x] **T2** (S2, S3, S4, S5, S6): Implement Django `operations` app (models, formal `/entorno`, `/133`, and AOD Bitácora formatters, REST endpoints, image upload handling) + TDD unit & API tests | route: inline | risk: none | commit: `3891113`
+- [x] **T3** (S7): Implement Discord Webhook & Bot publisher with multipart evidence image attachments, SSRF guard, member webhook masking, channel config admin API, test-connection endpoint + mocked tests | route: inline | risk: none | commit: `31961f2`
+- [x] **T4** (S1, S2, S3, S4, S5, S6): Scaffold React + Vite + TypeScript frontend with dark tactical AOD UI, Discord OAuth2 + dev login, and complete live Acto Delictual workflow (entorno + persistent timer + live loot + parallel `/133` + Finish Modal + formal Bitácora preview) | route: inline | risk: none | commit: `b2cb3cc`
+- [x] **T5** (S6, S7): Add Bitácora History view, Admin Discord Config view, Vitest tests, complete `README.md` setup guide, and full end-to-end verification (23/23 Django tests, 5/5 Vitest tests, `tsc -b && vite build` clean) | route: inline | risk: none | commit: closing slice
 
 ## Log
 
@@ -251,3 +251,9 @@ anda en orden, primero la 1 y despues la 23
 ```
   - Interpreted `"23"` as typo for `"2"`: build in order — (1) full Discord OAuth2 + AOD server validation + admin role + local dev fallback, then (2) configurable Discord Webhooks / Bot publishing for formal bitácoras.
   - Created branch `feat/aod-platform` and tracking file `odd/tasks/aod-platform.md`.
+  - Engram mirror status: pending (`angels-of-death` not yet initialized in Engram store; local `odd/tasks/aod-platform.md` is authoritative).
+- **Verification (2026-12-22)**:
+  - T1 Auth Security Independent Verifier: **PASS** on `fa47d4c` (fail-closed `ALLOW_DEV_AUTH` bound to `DEBUG`, `is_staff` revocation sync, single-use OAuth state pop/replay guard, `IsAODMember`/`IsAODAdmin` permissions).
+  - Django suite: `backend\.venv\Scripts\python.exe backend\manage.py test accounts operations -v 2` -> **23/23 OK** (0.382s).
+  - Frontend tests: `npm --prefix frontend test` -> **5/5 OK** (`workflow.test.tsx`).
+  - Frontend build: `npm --prefix frontend run build` (`tsc -b && vite build`) -> **OK** (0 errors).

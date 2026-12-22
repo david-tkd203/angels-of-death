@@ -1,0 +1,143 @@
+from unittest.mock import patch
+
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from .models import DiscordProfile
+
+
+class DiscordAuthTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_auth_config_exposes_expected_guild_ids(self):
+        response = self.client.get(reverse("auth-config"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["aod_guild_id"], "1572216667205804065")
+        self.assertEqual(response.data["nacion_rp_guild_id"], "1402496109003407360")
+
+    @override_settings(DISCORD_CLIENT_ID="", DISCORD_CLIENT_SECRET="")
+    def test_discord_login_returns_503_when_unconfigured(self):
+        response = self.client.get(reverse("discord-login"))
+        self.assertEqual(response.status_code, 503)
+
+    @override_settings(
+        DISCORD_CLIENT_ID="test-client-id",
+        DISCORD_CLIENT_SECRET="test-secret",
+        DISCORD_REDIRECT_URI="http://localhost:8000/api/auth/discord/callback/",
+    )
+    def test_discord_login_sets_session_state_and_redirects(self):
+        response = self.client.get(reverse("discord-login"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("https://discord.com/oauth2/authorize?", response["Location"])
+        self.assertIn("scope=identify+guilds", response["Location"])
+        state = self.client.session.get("discord_oauth_state")
+        self.assertTrue(state)
+        self.assertIn(f"state={state}", response["Location"])
+
+    def test_discord_callback_rejects_mismatched_state(self):
+        session = self.client.session
+        session["discord_oauth_state"] = "expected-state"
+        session.save()
+
+        response = self.client.get(
+            reverse("discord-callback"),
+            {"code": "abc", "state": "wrong-state"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("auth_error=invalid_oauth_state", response["Location"])
+
+    @patch("accounts.views.DiscordOAuthService.fetch_guilds")
+    @patch("accounts.views.DiscordOAuthService.fetch_user")
+    @patch("accounts.views.DiscordOAuthService.exchange_code")
+    def test_discord_callback_rejects_non_aod_member(
+        self, mock_exchange, mock_user, mock_guilds
+    ):
+        mock_exchange.return_value = "token-123"
+        mock_user.return_value = {
+            "id": "999999999999999999",
+            "username": "outsider",
+            "global_name": "Outsider",
+            "avatar": None,
+        }
+        mock_guilds.return_value = [{"id": "1402496109003407360"}]  # Only Nacion RP, not AOD
+
+        session = self.client.session
+        session["discord_oauth_state"] = "valid-state"
+        session.save()
+
+        response = self.client.get(
+            reverse("discord-callback"),
+            {"code": "good-code", "state": "valid-state"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("auth_error=not_aod_member", response["Location"])
+        self.assertFalse(DiscordProfile.objects.filter(discord_id="999999999999999999").exists())
+
+    @patch("accounts.views.DiscordOAuthService.fetch_guilds")
+    @patch("accounts.views.DiscordOAuthService.fetch_user")
+    @patch("accounts.views.DiscordOAuthService.exchange_code")
+    def test_discord_callback_authorizes_aod_member_and_sets_admin_for_owner(
+        self, mock_exchange, mock_user, mock_guilds
+    ):
+        mock_exchange.return_value = "token-admin"
+        mock_user.return_value = {
+            "id": "563180352911310853",
+            "username": "aod_leader",
+            "global_name": "Azazel",
+            "avatar": "abc123",
+        }
+        mock_guilds.return_value = [
+            {"id": "1572216667205804065"},
+            {"id": "1402496109003407360"},
+        ]
+
+        session = self.client.session
+        session["discord_oauth_state"] = "admin-state"
+        session.save()
+
+        response = self.client.get(
+            reverse("discord-callback"),
+            {"code": "good-code", "state": "admin-state"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertNotIn("auth_error", response["Location"])
+
+        profile = DiscordProfile.objects.get(discord_id="563180352911310853")
+        self.assertTrue(profile.is_aod_member)
+        self.assertTrue(profile.is_nacion_rp_member)
+        self.assertTrue(profile.is_aod_admin)
+        self.assertTrue(profile.user.is_staff)
+        self.assertEqual(profile.nickname, "Azazel")
+
+    @override_settings(ALLOW_DEV_AUTH=False)
+    def test_dev_login_is_blocked_when_disabled(self):
+        response = self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Penumbra"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+    @override_settings(ALLOW_DEV_AUTH=True)
+    def test_dev_login_and_profile_patch_prevents_privilege_escalation(self):
+        login_res = self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Penumbra", "discord_id": "111222333444555666"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertFalse(login_res.data["is_aod_admin"])
+
+        patch_res = self.client.patch(
+            reverse("auth-me"),
+            {"nickname": "Penumbra AOD", "is_aod_admin": True},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data["nickname"], "Penumbra AOD")
+        self.assertFalse(patch_res.data["is_aod_admin"])
+
+        profile = DiscordProfile.objects.get(discord_id="111222333444555666")
+        self.assertFalse(profile.is_aod_admin)

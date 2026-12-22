@@ -1,0 +1,23 @@
+from django.urls import path
+
+from .views import (
+    AuthConfigView,
+    CsrfCookieView,
+    CurrentUserView,
+    DevLoginView,
+    DiscordCallbackView,
+    DiscordLoginView,
+    LogoutView,
+    MemberDirectoryView,
+)
+
+urlpatterns = [
+    path("csrf/", CsrfCookieView.as_view(), name="auth-csrf"),
+    path("config/", AuthConfigView.as_view(), name="auth-config"),
+    path("discord/login/", DiscordLoginView.as_view(), name="discord-login"),
+    path("discord/callback/", DiscordCallbackView.as_view(), name="discord-callback"),
+    path("dev-login/", DevLoginView.as_view(), name="dev-login"),
+    path("me/", CurrentUserView.as_view(), name="auth-me"),
+    path("logout/", LogoutView.as_view(), name="auth-logout"),
+    path("members/", MemberDirectoryView.as_view(), name="auth-members"),
+]

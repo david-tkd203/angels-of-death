@@ -1,0 +1,250 @@
+import secrets
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.contrib.auth import login, logout
+from django.contrib.auth.models import User
+from django.shortcuts import redirect
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie
+from rest_framework import permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import DiscordProfile
+from .serializers import DiscordProfileSerializer, MemberSummarySerializer
+from .services import DiscordOAuthError, DiscordOAuthService
+
+
+def _upsert_discord_user(
+    *,
+    discord_id: str,
+    discord_username: str,
+    nickname: str,
+    avatar_url: str,
+    is_aod_member: bool,
+    is_nacion_rp_member: bool,
+    is_aod_admin: bool,
+) -> tuple[User, DiscordProfile]:
+    profile = (
+        DiscordProfile.objects.select_related("user")
+        .filter(discord_id=discord_id)
+        .first()
+    )
+    if profile:
+        user = profile.user
+        profile.discord_username = discord_username
+        if nickname and not profile.nickname:
+            profile.nickname = nickname
+        profile.avatar_url = avatar_url
+        profile.is_aod_member = is_aod_member
+        profile.is_nacion_rp_member = is_nacion_rp_member
+        profile.is_aod_admin = is_aod_admin
+        profile.save()
+        if is_aod_admin and not user.is_staff:
+            user.is_staff = True
+            user.save(update_fields=["is_staff"])
+        return user, profile
+
+    username = f"discord_{discord_id}"
+    user, _ = User.objects.get_or_create(
+        username=username,
+        defaults={
+            "first_name": nickname[:150] if nickname else discord_username[:150],
+            "is_staff": is_aod_admin,
+        },
+    )
+    if is_aod_admin and not user.is_staff:
+        user.is_staff = True
+        user.save(update_fields=["is_staff"])
+
+    profile = DiscordProfile.objects.create(
+        user=user,
+        discord_id=discord_id,
+        discord_username=discord_username,
+        nickname=nickname or discord_username,
+        avatar_url=avatar_url,
+        is_aod_member=is_aod_member,
+        is_nacion_rp_member=is_nacion_rp_member,
+        is_aod_admin=is_aod_admin,
+    )
+    return user, profile
+
+
+class CsrfCookieView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    @method_decorator(ensure_csrf_cookie)
+    def get(self, request):
+        return Response({"detail": "CSRF cookie set."})
+
+
+class AuthConfigView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        return Response(
+            {
+                "discord_oauth_enabled": DiscordOAuthService.is_configured(),
+                "dev_auth_enabled": settings.ALLOW_DEV_AUTH,
+                "aod_guild_id": settings.DISCORD_AOD_GUILD_ID,
+                "nacion_rp_guild_id": settings.DISCORD_NACION_RP_GUILD_ID,
+            }
+        )
+
+
+class DiscordLoginView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        if not DiscordOAuthService.is_configured():
+            return Response(
+                {
+                    "detail": (
+                        "Discord OAuth2 no está configurado. Configure DISCORD_CLIENT_ID "
+                        "y DISCORD_CLIENT_SECRET en backend/.env."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        state = secrets.token_urlsafe(32)
+        request.session["discord_oauth_state"] = state
+        return redirect(DiscordOAuthService.build_authorize_url(state))
+
+
+class DiscordCallbackView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        error = request.GET.get("error")
+        if error:
+            return self._redirect_error("oauth_cancelled")
+
+        code = request.GET.get("code")
+        state = request.GET.get("state")
+        expected_state = request.session.pop("discord_oauth_state", None)
+
+        if not code or not state or not expected_state:
+            return self._redirect_error("invalid_oauth_state")
+        if not secrets.compare_digest(str(state), str(expected_state)):
+            return self._redirect_error("invalid_oauth_state")
+
+        try:
+            access_token = DiscordOAuthService.exchange_code(code)
+            discord_user = DiscordOAuthService.fetch_user(access_token)
+            guilds = DiscordOAuthService.fetch_guilds(access_token)
+        except DiscordOAuthError:
+            return self._redirect_error("discord_api_error")
+
+        discord_id = str(discord_user.get("id", "")).strip()
+        if not discord_id:
+            return self._redirect_error("discord_api_error")
+
+        membership = DiscordOAuthService.evaluate_membership(discord_id, guilds)
+        if not membership.is_authorized:
+            return self._redirect_error("not_aod_member")
+
+        discord_username = discord_user.get("username") or f"user_{discord_id}"
+        global_name = discord_user.get("global_name") or discord_username
+        avatar_url = DiscordOAuthService.build_avatar_url(discord_user)
+
+        user, _ = _upsert_discord_user(
+            discord_id=discord_id,
+            discord_username=discord_username,
+            nickname=global_name,
+            avatar_url=avatar_url,
+            is_aod_member=membership.is_aod_member,
+            is_nacion_rp_member=membership.is_nacion_rp_member,
+            is_aod_admin=membership.is_aod_admin,
+        )
+        login(request, user)
+        return redirect(f"{settings.FRONTEND_URL}/")
+
+    @staticmethod
+    def _redirect_error(code: str):
+        query = urlencode({"auth_error": code})
+        return redirect(f"{settings.FRONTEND_URL}/?{query}")
+
+
+class DevLoginView(APIView):
+    """Local development login gated behind ALLOW_DEV_AUTH=True."""
+
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        if not settings.ALLOW_DEV_AUTH:
+            return Response(
+                {"detail": "El acceso de desarrollo está deshabilitado."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        nickname = str(request.data.get("nickname", "")).strip()
+        if not nickname:
+            return Response(
+                {"detail": "Debe ingresar su apodo de integrante para iniciar sesión."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        default_admin_id = (
+            settings.DISCORD_ADMIN_USER_IDS[0]
+            if settings.DISCORD_ADMIN_USER_IDS
+            else "563180352911310853"
+        )
+        discord_id = str(request.data.get("discord_id", "")).strip() or default_admin_id
+        is_aod_admin = discord_id in set(settings.DISCORD_ADMIN_USER_IDS)
+
+        user, profile = _upsert_discord_user(
+            discord_id=discord_id,
+            discord_username=nickname.lower().replace(" ", "_"),
+            nickname=nickname,
+            avatar_url="",
+            is_aod_member=True,
+            is_nacion_rp_member=True,
+            is_aod_admin=is_aod_admin,
+        )
+        profile.nickname = nickname
+        profile.save(update_fields=["nickname"])
+        login(request, user)
+        return Response(DiscordProfileSerializer(profile).data)
+
+
+class CurrentUserView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        profile = getattr(request.user, "discord_profile", None)
+        if not profile:
+            return Response(
+                {"detail": "Perfil de Discord no encontrado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(DiscordProfileSerializer(profile).data)
+
+    def patch(self, request):
+        profile = getattr(request.user, "discord_profile", None)
+        if not profile:
+            return Response(
+                {"detail": "Perfil de Discord no encontrado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        serializer = DiscordProfileSerializer(profile, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+
+class LogoutView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        logout(request)
+        return Response({"detail": "Sesión cerrada correctamente."})
+
+
+class MemberDirectoryView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        members = DiscordProfile.objects.filter(is_aod_member=True)
+        return Response(MemberSummarySerializer(members, many=True).data)

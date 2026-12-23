@@ -314,3 +314,50 @@ class DiscordAuthTests(TestCase):
         self.assertEqual(res.data["source"], "local_db")
         self.assertIn("Server Members Intent", res.data["warning"])
         self.assertEqual(len(res.data["members"]), 1)
+
+    @patch("accounts.views.DiscordOAuthService.fetch_guilds")
+    @patch("accounts.views.DiscordOAuthService.fetch_user")
+    @patch("accounts.views.DiscordOAuthService.exchange_code")
+    def test_second_owner_id_gets_full_admin_superuser_and_audit_log_access(
+        self, mock_exchange, mock_user, mock_guilds
+    ):
+        mock_exchange.return_value = "token-second-admin"
+        mock_user.return_value = {
+            "id": "1095390976446578829",
+            "username": "co_leader_aod",
+            "global_name": "CoLeader",
+            "avatar": None,
+        }
+        mock_guilds.return_value = [{"id": "1572216667205804065"}]
+
+        session = self.client.session
+        session["discord_oauth_state"] = "state-co-admin"
+        session.save()
+        res = self.client.get(
+            reverse("discord-callback"),
+            {"code": "good-code", "state": "state-co-admin"},
+        )
+        self.assertEqual(res.status_code, 302)
+        self.assertNotIn("auth_error", res["Location"])
+
+        profile = DiscordProfile.objects.get(discord_id="1095390976446578829")
+        self.assertTrue(profile.is_aod_admin)
+        self.assertTrue(profile.user.is_staff)
+        self.assertTrue(profile.user.is_superuser)
+
+        audit_res = self.client.get(reverse("auth-audit-logs"))
+        self.assertEqual(audit_res.status_code, 200)
+        self.assertIn("1095390976446578829", audit_res.data["admin_ids"])
+        self.assertIn("563180352911310853", audit_res.data["admin_ids"])
+        self.assertGreaterEqual(audit_res.data["total"], 1)
+        self.assertEqual(audit_res.data["logs"][0]["action"], "AUTH_LOGIN_DISCORD")
+
+    @override_settings(DEBUG=True, ALLOW_DEV_AUTH=True)
+    def test_non_admin_member_cannot_access_audit_logs(self):
+        self.client.post(
+            reverse("dev-login"),
+            {"nickname": "MemberNormal", "discord_id": "777888999000111222"},
+            format="json",
+        )
+        res = self.client.get(reverse("auth-audit-logs"))
+        self.assertEqual(res.status_code, 403)

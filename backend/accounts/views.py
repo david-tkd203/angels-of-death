@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.models import User
+from django.db.models import Q
 from django.shortcuts import redirect
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -11,9 +12,14 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import DiscordProfile
-from .permissions import IsAODMember
-from .serializers import DiscordProfileSerializer, MemberSummarySerializer
+from .audit import record_audit
+from .models import AuditLog, DiscordProfile
+from .permissions import IsAODAdmin, IsAODMember
+from .serializers import (
+    AuditLogSerializer,
+    DiscordProfileSerializer,
+    MemberSummarySerializer,
+)
 from .services import (
     DiscordGuildError,
     DiscordGuildService,
@@ -47,9 +53,12 @@ def _upsert_discord_user(
         profile.is_nacion_rp_member = is_nacion_rp_member
         profile.is_aod_admin = is_aod_admin
         profile.save()
-        if not user.is_superuser and user.is_staff != is_aod_admin:
+        if user.username.startswith("discord_") and (
+            user.is_staff != is_aod_admin or user.is_superuser != is_aod_admin
+        ):
             user.is_staff = is_aod_admin
-            user.save(update_fields=["is_staff"])
+            user.is_superuser = is_aod_admin
+            user.save(update_fields=["is_staff", "is_superuser"])
         return user, profile
 
     username = f"discord_{discord_id}"
@@ -58,11 +67,13 @@ def _upsert_discord_user(
         defaults={
             "first_name": nickname[:150] if nickname else discord_username[:150],
             "is_staff": is_aod_admin,
+            "is_superuser": is_aod_admin,
         },
     )
-    if not user.is_superuser and user.is_staff != is_aod_admin:
+    if user.is_staff != is_aod_admin or user.is_superuser != is_aod_admin:
         user.is_staff = is_aod_admin
-        user.save(update_fields=["is_staff"])
+        user.is_superuser = is_aod_admin
+        user.save(update_fields=["is_staff", "is_superuser"])
 
     profile = DiscordProfile.objects.create(
         user=user,
@@ -150,13 +161,22 @@ class DiscordCallbackView(APIView):
 
         membership = DiscordOAuthService.evaluate_membership(discord_id, guilds)
         if not membership.is_authorized:
+            record_audit(
+                action="AUTH_LOGIN_DENIED",
+                summary=f"Intento de acceso denegado para usuario Discord {discord_user.get('username', discord_id)} (fuera del servidor AOD).",
+                request=request,
+                actor_discord_id=discord_id,
+                actor_nickname=str(discord_user.get("global_name") or discord_user.get("username") or discord_id),
+                target_type="auth",
+                metadata={"reason": "not_aod_member"},
+            )
             return self._redirect_error("not_aod_member")
 
         discord_username = discord_user.get("username") or f"user_{discord_id}"
         global_name = discord_user.get("global_name") or discord_username
         avatar_url = DiscordOAuthService.build_avatar_url(discord_user)
 
-        user, _ = _upsert_discord_user(
+        user, profile = _upsert_discord_user(
             discord_id=discord_id,
             discord_username=discord_username,
             nickname=global_name,
@@ -166,6 +186,14 @@ class DiscordCallbackView(APIView):
             is_aod_admin=membership.is_aod_admin,
         )
         login(request, user)
+        record_audit(
+            action="AUTH_LOGIN_DISCORD",
+            summary=f"Inicio de sesión mediante Discord ({profile.display_nickname}).",
+            request=request,
+            user=user,
+            target_type="auth",
+            metadata={"is_aod_admin": profile.is_aod_admin},
+        )
         return redirect(f"{settings.FRONTEND_URL}/")
 
     @staticmethod
@@ -235,9 +263,19 @@ class CurrentUserView(APIView):
                 {"detail": "Perfil de Discord no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        previous_nick = profile.nickname
         serializer = DiscordProfileSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if profile.nickname != previous_nick:
+            record_audit(
+                action="PROFILE_NICKNAME_UPDATED",
+                summary=f"Cambio de apodo: '{previous_nick}' → '{profile.nickname}'.",
+                request=request,
+                target_type="profile",
+                target_id=profile.discord_id,
+                metadata={"previous": previous_nick, "current": profile.nickname},
+            )
         return Response(serializer.data)
 
 
@@ -245,6 +283,13 @@ class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
+        if request.user and request.user.is_authenticated:
+            record_audit(
+                action="AUTH_LOGOUT",
+                summary="Cierre de sesión.",
+                request=request,
+                target_type="auth",
+            )
         logout(request)
         return Response({"detail": "Sesión cerrada correctamente."})
 
@@ -316,5 +361,45 @@ class MemberDirectoryView(APIView):
                 "source": source,
                 "bot_configured": bot_configured,
                 "warning": warning,
+            }
+        )
+
+
+class AuditLogListView(APIView):
+    """Full audit log endpoint strictly restricted to AOD Administrators."""
+
+    permission_classes = [IsAODAdmin]
+
+    def get(self, request):
+        queryset = AuditLog.objects.all()
+
+        category = request.query_params.get("category", "").strip().lower()
+        if category == "discord":
+            queryset = queryset.filter(action__startswith="DISCORD_")
+        elif category == "operations":
+            queryset = queryset.filter(action__startswith="ACT_")
+        elif category == "auth":
+            queryset = queryset.filter(
+                Q(action__startswith="AUTH_") | Q(action__startswith="PROFILE_")
+            )
+
+        action = request.query_params.get("action", "").strip()
+        if action:
+            queryset = queryset.filter(action=action)
+
+        search = request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(summary__icontains=search)
+                | Q(actor_nickname__icontains=search)
+                | Q(actor_discord_id__icontains=search)
+                | Q(action__icontains=search)
+            )
+
+        return Response(
+            {
+                "admin_ids": settings.DISCORD_ADMIN_USER_IDS,
+                "total": queryset.count(),
+                "logs": AuditLogSerializer(queryset[:200], many=True).data,
             }
         )

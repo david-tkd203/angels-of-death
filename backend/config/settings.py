@@ -154,7 +154,9 @@ DISCORD_AOD_GUILD_ID = os.getenv(
 ).strip()
 DISCORD_ADMIN_USER_IDS = [
     uid.strip()
-    for uid in os.getenv("DISCORD_ADMIN_USER_IDS", "563180352911310853").split(",")
+    for uid in os.getenv(
+        "DISCORD_ADMIN_USER_IDS", "563180352911310853,1095390976446578829"
+    ).split(",")
     if uid.strip()
 ]
 

@@ -1,5 +1,6 @@
 import type {
   ActEvidenceImage,
+  AuditLogResponse,
   AuthConfig,
   BitacoraStyle,
   CriminalAct,
@@ -108,6 +109,13 @@ export const authApi = {
     request<MemberDirectoryResponse>(
       `/api/auth/members/${refresh ? "?refresh=1" : ""}`,
     ),
+  getAuditLogs: (params?: { category?: string; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.category) query.set("category", params.category);
+    if (params?.search) query.set("search", params.search);
+    const qs = query.toString();
+    return request<AuditLogResponse>(`/api/auth/audit-logs/${qs ? `?${qs}` : ""}`);
+  },
   getDiscordLoginUrl: () => `${API_BASE}/api/auth/discord/login/`,
 };
 

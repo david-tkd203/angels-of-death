@@ -7,6 +7,7 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.audit import record_audit
 from accounts.permissions import IsAODAdmin, IsAODMember
 
 from .discord_publisher import (
@@ -64,6 +65,20 @@ class CriminalActListCreateView(APIView):
         act.alert_133_text = format_alert_133(act)
         act.save(update_fields=["entorno_text", "alert_133_text"])
 
+        record_audit(
+            action="ACT_STARTED",
+            summary=f"Inicio de procedimiento: {act.crime_type} (CP {act.postal_code}) con {act.participant_count} integrantes.",
+            request=request,
+            target_type="criminal_act",
+            target_id=act.pk,
+            metadata={
+                "crime_type": act.crime_type,
+                "postal_code": act.postal_code,
+                "weapon_caliber": act.weapon_caliber,
+                "participant_nicknames": act.participant_nicknames,
+            },
+        )
+
         return Response(
             CriminalActSerializer(act, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -89,7 +104,17 @@ class CriminalActDetailView(APIView):
                 {"detail": "Solo el responsable o un administrador puede eliminar este registro."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        act_id = act.pk
+        crime_type = act.crime_type
+        postal_code = act.postal_code
         act.delete()
+        record_audit(
+            action="ACT_DELETED",
+            summary=f"Eliminación de procedimiento #{act_id}: {crime_type} (CP {postal_code}).",
+            request=request,
+            target_type="criminal_act",
+            target_id=act_id,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -160,6 +185,14 @@ class TriggerAlert133View(APIView):
         act.save(
             update_fields=["alert_133_used", "alert_133_triggered_at", "alert_133_text"]
         )
+        record_audit(
+            action="ACT_ALERT_133_TOGGLED",
+            summary=f"Protocolo /133 {'activado' if used else 'desactivado'} en {act.crime_type} (#{act.pk}).",
+            request=request,
+            target_type="criminal_act",
+            target_id=act.pk,
+            metadata={"used": used},
+        )
         return Response(CriminalActSerializer(act, context={"request": request}).data)
 
 
@@ -201,12 +234,46 @@ class FinishCriminalActView(APIView):
         act.bitacora_text = format_formal_bitacora(act)
         act.save()
 
+        record_audit(
+            action="ACT_FINISHED",
+            summary=f"Cierre de {act.crime_type} (#{act.pk}): {'VICTORIA' if act.is_successful else 'DERROTA'} ({act.get_outcome_reason_display()}), dinero sucio ${act.dirty_money_total:,}.",
+            request=request,
+            target_type="criminal_act",
+            target_id=act.pk,
+            metadata={
+                "is_successful": act.is_successful,
+                "outcome_reason": act.outcome_reason,
+                "dirty_money_total": act.dirty_money_total,
+                "duration_seconds": act.duration_seconds,
+            },
+        )
+
         if data.get("publish_to_discord") and not act.discord_published:
             config = resolve_channel_config(data.get("discord_channel_config_id"))
             try:
-                DiscordPublisher.publish_act(act, config, force_resend=False)
-            except DiscordPublishError:
-                pass  # Error is persisted on act.discord_last_error so the operation itself stays saved.
+                result = DiscordPublisher.publish_act(act, config, force_resend=False)
+                if not result.skipped_duplicate:
+                    record_audit(
+                        action="DISCORD_PUBLISHED",
+                        summary=f"Bitácora #{act.pk} ({act.crime_type}) publicada automáticamente en Discord.",
+                        request=request,
+                        target_type="criminal_act",
+                        target_id=act.pk,
+                        metadata={
+                            "message_id": result.message_id,
+                            "channel_name": config.name if config else "default",
+                            "channel_id": config.channel_id if config else "",
+                        },
+                    )
+            except DiscordPublishError as exc:
+                record_audit(
+                    action="DISCORD_PUBLISH_FAILED",
+                    summary=f"Error al publicar bitácora #{act.pk} en Discord.",
+                    request=request,
+                    target_type="criminal_act",
+                    target_id=act.pk,
+                    metadata={"error": str(exc)[:250]},
+                )
 
         act.refresh_from_db()
         return Response(CriminalActSerializer(act, context={"request": request}).data)
@@ -244,8 +311,30 @@ class PublishActDiscordView(APIView):
         config_id = request.data.get("discord_channel_config_id")
         config = resolve_channel_config(config_id)
         try:
-            DiscordPublisher.publish_act(act, config, force_resend=force_resend)
+            result = DiscordPublisher.publish_act(act, config, force_resend=force_resend)
+            if not result.skipped_duplicate:
+                record_audit(
+                    action="DISCORD_PUBLISHED",
+                    summary=f"Bitácora #{act.pk} ({act.crime_type}) {'reenviada' if force_resend else 'publicada'} en Discord.",
+                    request=request,
+                    target_type="criminal_act",
+                    target_id=act.pk,
+                    metadata={
+                        "message_id": result.message_id,
+                        "force_resend": force_resend,
+                        "channel_name": config.name if config else "default",
+                        "channel_id": config.channel_id if config else "",
+                    },
+                )
         except DiscordPublishError as exc:
+            record_audit(
+                action="DISCORD_PUBLISH_FAILED",
+                summary=f"Fallo al publicar bitácora #{act.pk} en Discord.",
+                request=request,
+                target_type="criminal_act",
+                target_id=act.pk,
+                metadata={"error": str(exc)[:250]},
+            )
             return Response(
                 {
                     "detail": str(exc),
@@ -335,6 +424,19 @@ class DiscordChannelConfigListCreateView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         config = serializer.save()
+        record_audit(
+            action="DISCORD_CHANNEL_CREATED",
+            summary=f"Canal Discord creado: {config.name} ({config.delivery_mode}).",
+            request=request,
+            target_type="discord_channel",
+            target_id=config.pk,
+            metadata={
+                "server_type": config.server_type,
+                "guild_id": config.guild_id,
+                "delivery_mode": config.delivery_mode,
+                "channel_id": config.channel_id,
+            },
+        )
         return Response(
             DiscordChannelConfigSerializer(config, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -358,7 +460,16 @@ class DiscordChannelConfigDetailView(APIView):
 
     def delete(self, request, pk: int):
         config = get_object_or_404(DiscordChannelConfig, pk=pk)
+        config_id = config.pk
+        config_name = config.name
         config.delete()
+        record_audit(
+            action="DISCORD_CHANNEL_DELETED",
+            summary=f"Canal Discord eliminado: {config_name} (#{config_id}).",
+            request=request,
+            target_type="discord_channel",
+            target_id=config_id,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -382,7 +493,23 @@ class DiscordChannelTestView(APIView):
             message_id = DiscordPublisher.send_test_message(config)
         except DiscordPublishError as exc:
             cache.delete(lock_key)
+            record_audit(
+                action="DISCORD_CHANNEL_TESTED",
+                summary=f"Prueba de conexión fallida en canal {config.name}.",
+                request=request,
+                target_type="discord_channel",
+                target_id=config.pk,
+                metadata={"success": False, "error": str(exc)[:250]},
+            )
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        record_audit(
+            action="DISCORD_CHANNEL_TESTED",
+            summary=f"Prueba de conexión exitosa en canal {config.name}.",
+            request=request,
+            target_type="discord_channel",
+            target_id=config.pk,
+            metadata={"success": True, "message_id": message_id, "channel_id": config.channel_id},
+        )
         return Response(
             {
                 "detail": "Mensaje de prueba enviado correctamente a Discord.",

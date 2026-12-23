@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import DiscordProfile
+from .models import AuditLog, DiscordProfile
 
 
 class DiscordProfileSerializer(serializers.ModelSerializer):
@@ -41,3 +41,21 @@ class MemberSummarySerializer(serializers.ModelSerializer):
             "avatar_url",
             "is_aod_admin",
         ]
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AuditLog
+        fields = [
+            "id",
+            "actor_discord_id",
+            "actor_nickname",
+            "action",
+            "target_type",
+            "target_id",
+            "summary",
+            "metadata",
+            "ip_address",
+            "created_at",
+        ]
+        read_only_fields = fields

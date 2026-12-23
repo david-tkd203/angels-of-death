@@ -3,6 +3,7 @@ import {
   BookOpen,
   Crosshair,
   Edit3,
+  FileSearch,
   History,
   LogOut,
   Settings,
@@ -11,6 +12,7 @@ import {
 
 import { authApi, operationsApi } from "../api/client";
 import { ActForm } from "../components/ActForm";
+import { AuditLogView } from "../components/AuditLogView";
 import { BitacoraPreview } from "../components/BitacoraPreview";
 import { DiscordConfigView } from "../components/DiscordConfigView";
 import { FinishActModal } from "../components/FinishActModal";
@@ -29,7 +31,7 @@ import type {
   StartActPayload,
 } from "../types";
 
-type TabKey = "operation" | "history" | "normativa" | "discord";
+type TabKey = "operation" | "history" | "normativa" | "discord" | "audit";
 
 export function DashboardPage() {
   const { user, logout, updateNickname } = useAuth();
@@ -233,6 +235,16 @@ export function DashboardPage() {
               <Settings size={15} />
               Discord
             </button>
+            {user?.is_aod_admin && (
+              <button
+                type="button"
+                className={`nav-tab ${tab === "audit" ? "active" : ""}`}
+                onClick={() => setTab("audit")}
+              >
+                <FileSearch size={15} />
+                Auditoría
+              </button>
+            )}
           </nav>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -349,6 +361,8 @@ export function DashboardPage() {
                 onTestChannel={handleTestChannel}
               />
             )}
+
+            {tab === "audit" && user?.is_aod_admin && <AuditLogView />}
           </>
         )}
       </main>

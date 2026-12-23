@@ -277,3 +277,6 @@ del servidor de angels of death obten los nombres de todos los integrantes por f
     2. Added Discord Bot API native deduplication (`nonce` + `enforce_nonce: True`) and 10-second per-act/per-channel cooldown locks (`HTTP 429`).
     3. Switched Gunicorn default to `--workers 1 --threads 4` with SQLite `timeout: 20` to prevent SQLite multi-worker lock contention and share cooldown cache cleanly.
     4. Added synchronous `useRef` submit/click guards across `FinishActModal`, `BitacoraPreview`, `HistoryView`, `DiscordConfigView`, and `ActForm`, plus explicit confirmation before resending already-published bitácoras.
+
+- **L7 (2026-12-23)** — User request (verbatim): `"agrega al id de este usuario y al mio acceso completo al discord, log y todo, auditoria, etc\n1095390976446578829"`.
+  - Implemented: added `1095390976446578829` alongside `563180352911310853` in default `DISCORD_ADMIN_USER_IDS`, synced both `is_staff` and `is_superuser` for Discord-linked admins, created `AuditLog` model (`accounts/migrations/0002_auditlog.py`) + `record_audit` across auth, operations, and Discord actions (without logging secrets), added `GET /api/auth/audit-logs/` (`IsAODAdmin`-only) and `AuditLogView` tab + Django Admin link.

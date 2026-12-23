@@ -161,3 +161,22 @@ export interface DiscordChannelConfigPayload {
   is_default: boolean;
   is_active: boolean;
 }
+
+export interface AuditLogEntry {
+  id: number;
+  actor_discord_id: string;
+  actor_nickname: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  summary: string;
+  metadata: Record<string, unknown>;
+  ip_address: string;
+  created_at: string;
+}
+
+export interface AuditLogResponse {
+  admin_ids: string[];
+  total: number;
+  logs: AuditLogEntry[];
+}

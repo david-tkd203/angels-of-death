@@ -68,6 +68,7 @@ export interface CriminalAct {
   vehicle_model: string;
   vehicle_color: string;
   postal_code: string;
+  weapon_caliber: string;
   entorno_text: string;
   status: ActStatus;
   started_at: string;
@@ -106,6 +107,7 @@ export interface StartActPayload {
   vehicle_model: string;
   vehicle_color: string;
   postal_code: string;
+  weapon_caliber?: string;
   bitacora_style?: BitacoraStyle;
 }
 

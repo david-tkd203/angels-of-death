@@ -1,20 +1,30 @@
-import { useState, type FormEvent } from "react";
-import { Play, Plus, Radio, RefreshCw, Send, Users, X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  AlertTriangle,
+  Backpack,
+  Play,
+  Plus,
+  Radio,
+  RefreshCw,
+  Send,
+  Shield,
+  Users,
+  X,
+} from "lucide-react";
 
+import {
+  CALIBER_OPTIONS,
+  ESTABLISHED_ROBBERIES,
+  OTHER_ILLEGAL_ROLES,
+  findEstablishedRobbery,
+  findOtherIllegalRole,
+} from "../data/robberyRules";
 import type { DiscordChannelConfig, MemberSummary, StartActPayload } from "../types";
 import { buildEntornoPreview } from "../utils/formatters";
 
-const CRIME_PRESETS = [
-  "24/7",
-  "Banco Fleeca",
-  "Banco Central",
-  "Extracción de droga",
-  "Joyería",
-  "Tienda de armas",
-];
-
 interface ActFormProps {
   defaultNickname: string;
+  initialCrimeType?: string;
   members: MemberSummary[];
   membersSource?: "discord_guild" | "local_db";
   membersWarning?: string;
@@ -25,6 +35,7 @@ interface ActFormProps {
 
 export function ActForm({
   defaultNickname,
+  initialCrimeType,
   members,
   membersSource = "local_db",
   membersWarning = "",
@@ -32,19 +43,58 @@ export function ActForm({
   onRefreshMembers,
   onStart,
 }: ActFormProps) {
-  const [crimeType, setCrimeType] = useState("24/7");
+  const [crimeType, setCrimeType] = useState(initialCrimeType || "Tiendas (24/7)");
+  const [weaponCaliber, setWeaponCaliber] = useState("Bajo (pistolas)");
   const [participantCount, setParticipantCount] = useState(2);
   const [nicknames, setNicknames] = useState<string[]>(
     defaultNickname ? [defaultNickname] : [],
   );
   const [nicknameInput, setNicknameInput] = useState("");
-  const [clothingColor, setClothingColor] = useState("Negro y rojo");
+  const [clothingColor, setClothingColor] = useState("Vestimenta oficial AOD (Negro y rojo)");
   const [vehicleModel, setVehicleModel] = useState("");
   const [vehicleColor, setVehicleColor] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectCrimePreset = (name: string) => {
+    setCrimeType(name);
+    const est = findEstablishedRobbery(name);
+    if (est) {
+      setWeaponCaliber(est.defaultCaliber);
+      setParticipantCount((curr) =>
+        curr < est.minRobbers ? est.minRobbers : curr > est.maxRobbers ? est.maxRobbers : curr,
+      );
+      return;
+    }
+    const other = findOtherIllegalRole(name);
+    if (other) {
+      setWeaponCaliber(other.defaultCaliber);
+    }
+  };
+
+  useEffect(() => {
+    if (initialCrimeType) {
+      selectCrimePreset(initialCrimeType);
+    }
+  }, [initialCrimeType]);
+
+  const establishedRule = findEstablishedRobbery(crimeType);
+  const otherRule = findOtherIllegalRole(crimeType);
+
+  const effectiveCount = Math.max(participantCount, nicknames.length);
+  const countWarning =
+    establishedRule &&
+    (effectiveCount < establishedRule.minRobbers ||
+      effectiveCount > establishedRule.maxRobbers)
+      ? `Normativa: ${establishedRule.name} permite entre ${establishedRule.minRobbers} y ${establishedRule.maxRobbers} ladrones (actual: ${effectiveCount}).`
+      : null;
+
+  const needsBag =
+    weaponCaliber.toLowerCase().includes("medio") ||
+    weaponCaliber.toLowerCase().includes("alto") ||
+    Boolean(establishedRule?.requiresBag);
 
   const addNickname = (raw: string) => {
     const clean = raw.trim();
@@ -117,6 +167,7 @@ export function ActForm({
         vehicle_model: vehicleModel.trim(),
         vehicle_color: vehicleColor.trim(),
         postal_code: postalCode.trim(),
+        weapon_caliber: weaponCaliber.trim(),
       });
     } catch (err) {
       setError(
@@ -134,6 +185,7 @@ export function ActForm({
     vehicleModel,
     vehicleColor,
     postalCode,
+    weaponCaliber,
   });
 
   const query = nicknameInput.trim().toLowerCase();
@@ -185,30 +237,167 @@ export function ActForm({
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div className="field">
-            <label htmlFor="crime-type">Tipo de delito</label>
-            <div className="chip-row" style={{ marginBottom: 6 }}>
-              {CRIME_PRESETS.map((preset) => (
+            <label htmlFor="crime-type">Robos Establecidos (La Nación RP)</label>
+            <div className="chip-row" style={{ marginBottom: 8 }}>
+              {ESTABLISHED_ROBBERIES.map((robbery) => (
                 <button
                   type="button"
-                  key={preset}
-                  className={`chip ${crimeType === preset ? "selected" : ""}`}
-                  onClick={() => setCrimeType(preset)}
+                  key={robbery.name}
+                  className={`chip ${crimeType === robbery.name ? "selected" : ""}`}
+                  onClick={() => selectCrimePreset(robbery.name)}
                 >
-                  {preset}
+                  {robbery.name}
                 </button>
               ))}
             </div>
+
+            <label style={{ marginTop: 4 }}>Otros Delitos y Roles Ilegales</label>
+            <div className="chip-row" style={{ marginBottom: 8 }}>
+              {OTHER_ILLEGAL_ROLES.map((role) => (
+                <button
+                  type="button"
+                  key={role.name}
+                  className={`chip ${crimeType === role.name ? "selected" : ""}`}
+                  onClick={() => selectCrimePreset(role.name)}
+                >
+                  {role.name}
+                </button>
+              ))}
+            </div>
+
             <input
               id="crime-type"
               className="input"
               value={crimeType}
               onChange={(e) => setCrimeType(e.target.value)}
-              placeholder="Ej. 24/7, Banco Fleeca, Banco Central, Extracción de droga"
+              placeholder="Ej. Banco Central, Banco Estado (Fleeca), Tiendas (24/7), Extracción de droga"
               required
             />
           </div>
 
-          <div className="grid-2">
+          {/* Live Normative Card */}
+          {establishedRule && (
+            <div
+              style={{
+                background: "var(--bg-input)",
+                border: "1px solid var(--border-strong)",
+                borderRadius: "var(--radius-md)",
+                padding: "14px 16px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  flexWrap: "wrap",
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                  }}
+                >
+                  <Shield size={15} color="var(--amber)" />
+                  Normativa activa — {establishedRule.name}
+                </span>
+                <span className="badge badge-neutral" style={{ fontSize: 11 }}>
+                  Espera máx. 10 min · Refuerzos &gt;25 min: {establishedRule.reinforcementsAfter25m}
+                </span>
+              </div>
+
+              <div className="chip-row">
+                <span className="badge badge-neutral">
+                  Ladrones: {establishedRule.minRobbers}–{establishedRule.maxRobbers}
+                </span>
+                <span className="badge badge-neutral">
+                  Polis mín.: {establishedRule.minPolice} (+1 policial)
+                </span>
+                <span className="badge badge-amber">
+                  Calibre máx.: {establishedRule.maxCaliber}
+                </span>
+                <span className="badge badge-neutral">
+                  Rehenes máx.: {establishedRule.hostagesLabel}
+                </span>
+                <span className="badge badge-neutral">
+                  Casco: {establishedRule.helmetRule}
+                </span>
+                <span
+                  className={`badge ${
+                    establishedRule.canLootDownedPolice ? "badge-emerald" : "badge-crimson"
+                  }`}
+                >
+                  Cateo a polis: {establishedRule.canLootDownedPolice ? "Sí" : "No"}
+                </span>
+              </div>
+
+              {needsBag && (
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#fcd34d",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <Backpack size={14} />
+                  Bolso obligatorio (#sec-12, 12.4) al portar armamento medio o alto + ropa oficial OD (#sec-18, 18.2).
+                </div>
+              )}
+
+              {countWarning && (
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#fca5a5",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontWeight: 600,
+                  }}
+                >
+                  <AlertTriangle size={14} />
+                  {countWarning}
+                </div>
+              )}
+            </div>
+          )}
+
+          {otherRule && (
+            <div
+              style={{
+                background: "var(--bg-input)",
+                border: "1px solid var(--border-strong)",
+                borderRadius: "var(--radius-md)",
+                padding: "14px 16px",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                fontSize: 13,
+              }}
+            >
+              <div style={{ fontWeight: 700, display: "flex", alignItems: "center", gap: 7 }}>
+                <Shield size={15} color="var(--amber)" />
+                Normativa — {otherRule.name} ({otherRule.sectionRef})
+              </div>
+              <div style={{ color: "var(--text-secondary)" }}>{otherRule.keyRequirements}</div>
+              <div className="chip-row" style={{ marginTop: 4 }}>
+                <span className="badge badge-amber">Calibre máx.: {otherRule.maxCaliber}</span>
+                <span className="badge badge-neutral">{otherRule.clothingHelmet}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="grid-3">
             <div className="field">
               <label htmlFor="participant-count">Cantidad de integrantes</label>
               <input
@@ -234,6 +423,22 @@ export function ActForm({
                 placeholder="Ej. 7050"
                 required
               />
+            </div>
+            <div className="field">
+              <label htmlFor="weapon-caliber">Calibre declarado (para /133 y entorno)</label>
+              <select
+                id="weapon-caliber"
+                className="select"
+                value={weaponCaliber}
+                onChange={(e) => setWeaponCaliber(e.target.value)}
+              >
+                <option value="">Sin especificar</option>
+                {CALIBER_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -375,13 +580,13 @@ export function ActForm({
 
           <div className="grid-3">
             <div className="field">
-              <label htmlFor="clothing-color">Color de vestimenta</label>
+              <label htmlFor="clothing-color">Color de vestimenta (OD oficial)</label>
               <input
                 id="clothing-color"
                 className="input"
                 value={clothingColor}
                 onChange={(e) => setClothingColor(e.target.value)}
-                placeholder="Ej. Negro y rojo"
+                placeholder="Ej. Vestimenta oficial AOD (Negro y rojo)"
                 required
               />
             </div>

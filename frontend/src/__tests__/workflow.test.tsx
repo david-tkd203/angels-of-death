@@ -21,6 +21,7 @@ const SAMPLE_ACT: CriminalAct = {
   vehicle_model: "Kamacho",
   vehicle_color: "Negro mate",
   postal_code: "7050",
+  weapon_caliber: "Medio (con bolso)",
   entorno_text:
     "/entorno Se reporta un presunto procedimiento delictual de Banco Fleeca en el CP 7050.",
   status: "IN_PROGRESS",
@@ -119,6 +120,7 @@ describe("Criminal Act live UI workflow", () => {
         postal_code: "7050",
         vehicle_model: "Kamacho",
         vehicle_color: "Negro mate",
+        weapon_caliber: "Bajo (pistolas)",
         participant_nicknames: ["Azazel", "Penumbra"],
       }),
     );

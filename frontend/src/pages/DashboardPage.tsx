@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  BookOpen,
   Crosshair,
   Edit3,
   History,
@@ -15,6 +16,7 @@ import { DiscordConfigView } from "../components/DiscordConfigView";
 import { FinishActModal } from "../components/FinishActModal";
 import { HistoryView } from "../components/HistoryView";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
+import { NormativaView } from "../components/NormativaView";
 import { useAuth } from "../context/AuthContext";
 import type {
   BitacoraStyle,
@@ -27,11 +29,14 @@ import type {
   StartActPayload,
 } from "../types";
 
-type TabKey = "operation" | "history" | "discord";
+type TabKey = "operation" | "history" | "normativa" | "discord";
 
 export function DashboardPage() {
   const { user, logout, updateNickname } = useAuth();
   const [tab, setTab] = useState<TabKey>("operation");
+  const [selectedPresetCrime, setSelectedPresetCrime] = useState<string | undefined>(
+    undefined,
+  );
   const [activeAct, setActiveAct] = useState<CriminalAct | null>(null);
   const [lastCompletedAct, setLastCompletedAct] = useState<CriminalAct | null>(null);
   const [acts, setActs] = useState<CriminalAct[]>([]);
@@ -210,6 +215,14 @@ export function DashboardPage() {
             </button>
             <button
               type="button"
+              className={`nav-tab ${tab === "normativa" ? "active" : ""}`}
+              onClick={() => setTab("normativa")}
+            >
+              <BookOpen size={15} />
+              Normativa
+            </button>
+            <button
+              type="button"
               className={`nav-tab ${tab === "discord" ? "active" : ""}`}
               onClick={() => setTab("discord")}
             >
@@ -285,6 +298,7 @@ export function DashboardPage() {
                 ) : (
                   <ActForm
                     defaultNickname={user?.display_nickname || ""}
+                    initialCrimeType={selectedPresetCrime}
                     members={members}
                     membersSource={membersSource}
                     membersWarning={membersWarning}
@@ -306,6 +320,16 @@ export function DashboardPage() {
                   handlePublishDiscord(actId, { discord_channel_config_id: channelId })
                 }
                 onDeleteAct={handleDeleteAct}
+              />
+            )}
+
+            {tab === "normativa" && (
+              <NormativaView
+                onSelectCrime={(crimeName) => {
+                  setSelectedPresetCrime(crimeName);
+                  setLastCompletedAct(null);
+                  setTab("operation");
+                }}
               />
             )}
 

@@ -89,6 +89,7 @@ class CriminalAct(models.Model):
     vehicle_model = models.CharField(max_length=100)
     vehicle_color = models.CharField(max_length=100)
     postal_code = models.CharField(max_length=32)
+    weapon_caliber = models.CharField(max_length=80, blank=True, default="")
     entorno_text = models.TextField(blank=True)
 
     # Live timer

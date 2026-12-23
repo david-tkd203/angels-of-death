@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AlertOctagon,
+  AlertTriangle,
   Check,
   CheckCircle2,
   Clock,
@@ -13,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { findEstablishedRobbery } from "../data/robberyRules";
 import type { CriminalAct } from "../types";
 import { formatStopwatch } from "../utils/formatters";
 
@@ -99,15 +101,23 @@ export function LiveOperationPanel({
     }
   };
 
+  const robberyRule = findEstablishedRobbery(act.crime_type);
+  const past10Min = elapsedSeconds >= 600;
+  const past25Min = elapsedSeconds >= 1500;
+  const remainingTo25Min = Math.max(0, 1500 - elapsedSeconds);
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {/* Live Timer Hero */}
       <div className="stopwatch-hero">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
             <span className="pulse-dot crimson" />
             <span className="badge badge-crimson">PROCEDIMIENTO EN CURSO</span>
             <span className="badge badge-neutral mono">CP {act.postal_code}</span>
+            {act.weapon_caliber && (
+              <span className="badge badge-amber">Calibre: {act.weapon_caliber}</span>
+            )}
           </div>
           <h2 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>{act.crime_type}</h2>
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
@@ -116,6 +126,34 @@ export function LiveOperationPanel({
             <strong>Vehículo:</strong> {act.vehicle_model} ({act.vehicle_color}) ·{" "}
             <strong>Vestimenta:</strong> {act.clothing_color}
           </p>
+          {robberyRule && (
+            <div className="chip-row" style={{ marginTop: 10 }}>
+              <span className="badge badge-neutral">
+                Rehenes máx.: {robberyRule.hostagesLabel}
+              </span>
+              <span className="badge badge-neutral">
+                Casco: {robberyRule.helmetRule}
+              </span>
+              <span
+                className={`badge ${
+                  robberyRule.canLootDownedPolice ? "badge-emerald" : "badge-crimson"
+                }`}
+              >
+                Cateo polis: {robberyRule.canLootDownedPolice ? "Sí" : "No"}
+              </span>
+              {past25Min ? (
+                <span className="badge badge-crimson">
+                  <AlertTriangle size={12} /> &gt;25 MIN — Refuerzos policiales habilitados (
+                  {robberyRule.reinforcementsAfter25m})
+                </span>
+              ) : (
+                <span className={`badge ${past10Min ? "badge-amber" : "badge-neutral"} mono`}>
+                  Refuerzos ({robberyRule.reinforcementsAfter25m}) en{" "}
+                  {formatStopwatch(remainingTo25Min)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>

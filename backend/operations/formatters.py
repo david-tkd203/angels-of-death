@@ -80,21 +80,37 @@ def format_police_summary(dip_count: int, pn_count: int) -> str:
 
 def format_entorno(act: CriminalAct) -> str:
     sujetos = "sujeto" if act.participant_count == 1 else "sujetos"
+    caliber_clause = (
+        f", portando armamento de calibre {act.weapon_caliber}"
+        if act.weapon_caliber and act.weapon_caliber.strip()
+        else ""
+    )
     return (
         f"/entorno Se reporta un presunto procedimiento delictual de {act.crime_type} "
         f"en el CP {act.postal_code}. Se divisan {act.participant_count} {sujetos} con "
-        f"vestimenta de color {act.clothing_color}, desplazándose en un vehículo "
+        f"vestimenta de color {act.clothing_color}{caliber_clause}, desplazándose en un vehículo "
         f"{act.vehicle_model} de color {act.vehicle_color}."
     )
 
 
 def format_alert_133(act: CriminalAct) -> str:
     sujetos = "el sujeto" if act.participant_count == 1 else f"los {act.participant_count} sujetos"
+    caliber_clause = (
+        f" con calibre {act.weapon_caliber}"
+        if act.weapon_caliber and act.weapon_caliber.strip()
+        else ""
+    )
+    if "guerra de bandas" in act.crime_type.lower():
+        return (
+            f"/133 Guerra de Bandas en el CP {act.postal_code}. {sujetos.capitalize()} "
+            f"con vestimenta de color {act.clothing_color}{caliber_clause} descendieron del "
+            f"vehículo {act.vehicle_model} ({act.vehicle_color})."
+        )
     return (
-        f"/133 Se informa que {sujetos} con vestimenta de color {act.clothing_color} "
-        f"descendieron del vehículo {act.vehicle_model} de color {act.vehicle_color} "
-        f"en el CP {act.postal_code} y se disponen a abrir fuego para abatir a los "
-        f"oficiales presentes."
+        f"/133 Se informa que {sujetos} con vestimenta de color {act.clothing_color}"
+        f"{caliber_clause} descendieron del vehículo {act.vehicle_model} de color "
+        f"{act.vehicle_color} en el CP {act.postal_code} y se disponen a abrir fuego "
+        f"para abatir a los oficiales presentes."
     )
 
 
@@ -196,6 +212,12 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         else ""
     )
 
+    caliber_line = (
+        f"**Calibre declarado:** {act.weapon_caliber}\n"
+        if act.weapon_caliber and act.weapon_caliber.strip()
+        else ""
+    )
+
     if act.bitacora_style == CriminalAct.BitacoraStyle.BANNER:
         police_outcome = (
             "SIN PRESENCIA"
@@ -211,6 +233,7 @@ def format_formal_bitacora(act: CriminalAct) -> str:
             f"**RESULTADO:** {outcome_short} ({reason_label})\n"
             f"**PARTICIPANTES ({act.participant_count}):** {nicknames_str}\n"
             f"**VEHÍCULO / VESTIMENTA:** {act.vehicle_model} ({act.vehicle_color}) | Vestimenta {act.clothing_color}\n"
+            f"{caliber_line}"
             f"**PROTOCOLO /133:** {alert_133_status}\n"
             f"**FUERZAS POLICIALES:** {police_str}\n\n"
             f"{narrative}\n"
@@ -232,6 +255,7 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         f"**Actividad:** Procedimiento a {act.crime_type} (CP {act.postal_code})\n"
         f"**Integrantes ({act.participant_count}):** {nicknames_str}\n"
         f"**Vestimenta y vehículo:** {act.clothing_color} | {act.vehicle_model} ({act.vehicle_color})\n"
+        f"{caliber_line}"
         f"**Protocolo /133:** {alert_133_status}\n"
         f"**Presencia policial:** {police_str}\n\n"
         f"🏆 **RESULTADO DEL PROCEDIMIENTO**\n"

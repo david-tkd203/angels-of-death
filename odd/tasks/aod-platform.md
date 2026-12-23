@@ -267,3 +267,6 @@ del servidor de angels of death obten los nombres de todos los integrantes por f
 ```
   - Implemented: preconfigured default AOD bitácora Bot channel `1509715831066722544` (`DISCORD_AOD_BITACORA_CHANNEL_ID`) with auto-seeding + full AOD guild member roster sync (`DiscordGuildService.fetch_aod_guild_members` via Bot API with caching, pagination, bot filtering, and graceful 403/missing-intent warning) + searchable AOD roster picker & destination channel badge in `ActForm`.
   - Verification: 26/26 Django tests OK, 5/5 Vitest tests OK, `tsc -b && vite build` OK, `docker compose config --quiet` OK.
+
+- **L5 (2026-12-23)** — User added La Nación RP OD guild ID `1491970695306149898` and complete official robbery & illegal role rules (12 established robberies, 7 other illegal roles, gear/bag/helmet rules, caliber in `/133`, 10 min wait / 25 min police reinforcements).
+  - Implemented: updated guild ID (`db56151`), added `weapon_caliber` model field & migration (`0002_criminalact_weapon_caliber.py`), caliber-aware `/entorno` & `/133` (including `"Guerra de Bandas"`), official `robberyRules.ts` catalog, live normative card + out-of-range thief warning + bolso reminder in `ActForm`, live 25m reinforcement countdown/alert in `LiveOperationPanel`, and full `Normativa` tab with 1-click launch.

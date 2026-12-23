@@ -134,6 +134,7 @@ class CriminalActSerializer(serializers.ModelSerializer):
             "vehicle_model",
             "vehicle_color",
             "postal_code",
+            "weapon_caliber",
             "entorno_text",
             "status",
             "started_at",
@@ -220,6 +221,7 @@ class StartCriminalActSerializer(serializers.ModelSerializer):
             "vehicle_model",
             "vehicle_color",
             "postal_code",
+            "weapon_caliber",
             "bitacora_style",
         ]
 

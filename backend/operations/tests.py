@@ -38,23 +38,26 @@ class CriminalActWorkflowTests(TestCase):
 
     def test_start_criminal_act_generates_entorno_requires_nicknames_and_starts_timer(self):
         payload = {
-            "crime_type": "Banco Fleeca",
+            "crime_type": "Banco Estado (Fleeca)",
             "participant_count": 2,
             "participant_nicknames": ["Azazel", "Penumbra"],
             "clothing_color": "Negro y rojo",
             "vehicle_model": "Kamacho",
             "vehicle_color": "Negro mate",
             "postal_code": "7050",
+            "weapon_caliber": "Medio (con bolso)",
         }
         response = self.client.post(reverse("act-list"), payload, format="json")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["status"], CriminalAct.Status.IN_PROGRESS)
         self.assertTrue(response.data["started_at"])
         self.assertIn("/entorno", response.data["entorno_text"])
-        self.assertIn("Banco Fleeca", response.data["entorno_text"])
+        self.assertIn("Banco Estado (Fleeca)", response.data["entorno_text"])
+        self.assertIn("Medio (con bolso)", response.data["entorno_text"])
         self.assertIn("7050", response.data["entorno_text"])
         self.assertIn("Kamacho", response.data["entorno_text"])
         self.assertIn("/133", response.data["alert_133_text"])
+        self.assertIn("Medio (con bolso)", response.data["alert_133_text"])
         self.assertFalse(response.data["alert_133_used"])
 
     def test_start_criminal_act_rejects_empty_participant_nicknames(self):

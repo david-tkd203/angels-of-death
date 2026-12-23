@@ -10,11 +10,13 @@ import {
 } from "lucide-react";
 
 import {
-  CALIBER_OPTIONS,
+  CALIBER_TIERS,
   ESTABLISHED_ROBBERIES,
   OTHER_ILLEGAL_ROLES,
+  caliberRank,
   findEstablishedRobbery,
   findOtherIllegalRole,
+  type CaliberTier,
 } from "../data/robberyRules";
 import type { DiscordChannelConfig, MemberSummary, StartActPayload } from "../types";
 import { buildEntornoPreview } from "../utils/formatters";
@@ -49,7 +51,7 @@ export function ActForm({
   onStart,
 }: ActFormProps) {
   const [crimeType, setCrimeType] = useState(initialCrimeType || "Tiendas (24/7)");
-  const [weaponCaliber, setWeaponCaliber] = useState("Bajo (pistolas)");
+  const [weaponCaliber, setWeaponCaliber] = useState<CaliberTier>("Bajo");
   const [participantCount, setParticipantCount] = useState(2);
   const [nicknames, setNicknames] = useState<string[]>(
     defaultNickname ? [defaultNickname] : [],
@@ -98,9 +100,14 @@ export function ActForm({
       : null;
 
   const needsBag =
-    weaponCaliber.toLowerCase().includes("medio") ||
-    weaponCaliber.toLowerCase().includes("alto") ||
+    weaponCaliber === "Medio" ||
+    weaponCaliber === "Alto" ||
     Boolean(establishedRule?.requiresBag);
+
+  const caliberWarning =
+    establishedRule && caliberRank(weaponCaliber) > establishedRule.maxCaliberRank
+      ? `Normativa: ${establishedRule.name} permite hasta calibre ${establishedRule.maxCaliber} (seleccionaste ${weaponCaliber}).`
+      : null;
 
   const addNickname = (raw: string) => {
     const clean = raw.trim();
@@ -271,7 +278,7 @@ export function ActForm({
           ))}
         </div>
 
-        <div className="grid-3">
+        <div className="grid-2">
           <div className="field">
             <label htmlFor="crime-select">Catálogo de delitos</label>
             <select
@@ -313,22 +320,42 @@ export function ActForm({
               required
             />
           </div>
+        </div>
 
-          <div className="field">
-            <label htmlFor="weapon-caliber">Calibre declarado (/133)</label>
-            <select
-              id="weapon-caliber"
-              className="select"
-              value={weaponCaliber}
-              onChange={(e) => setWeaponCaliber(e.target.value)}
-            >
-              <option value="">Sin especificar</option>
-              {CALIBER_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
+        {/* Prominent Bajo / Medio / Alto Caliber Selector */}
+        <div className="field">
+          <label>Tipo de calibre (obligatorio en /133)</label>
+          <div className="grid-3" role="radiogroup" aria-label="Tipo de calibre">
+            {CALIBER_TIERS.map((tier) => {
+              const selected = weaponCaliber === tier.value;
+              const exceeds =
+                Boolean(establishedRule) &&
+                tier.rank > (establishedRule?.maxCaliberRank ?? 3);
+              return (
+                <button
+                  type="button"
+                  key={tier.value}
+                  role="radio"
+                  aria-checked={selected}
+                  className={`choice-card ${
+                    selected ? (exceeds ? "selected-loss" : "selected-neutral") : ""
+                  }`}
+                  onClick={() => setWeaponCaliber(tier.value)}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                    padding: "10px 14px",
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 13.5 }}>
+                    Calibre {tier.label}
+                  </span>
+                  <span style={{ fontSize: 11.5, opacity: 0.78 }}>{tier.hint}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -373,18 +400,36 @@ export function ActForm({
           </div>
         )}
 
-        {countWarning && (
-          <div
-            style={{
-              fontSize: 12.5,
-              color: "#fca5a5",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <AlertTriangle size={14} />
-            {countWarning}
+        {(countWarning || caliberWarning) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {countWarning && (
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: "#fca5a5",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <AlertTriangle size={14} />
+                {countWarning}
+              </div>
+            )}
+            {caliberWarning && (
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: "#fca5a5",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <AlertTriangle size={14} />
+                {caliberWarning}
+              </div>
+            )}
           </div>
         )}
       </div>

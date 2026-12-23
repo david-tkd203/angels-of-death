@@ -1,10 +1,32 @@
+export type CaliberTier = "Bajo" | "Medio" | "Alto";
+
+export const CALIBER_TIERS: {
+  value: CaliberTier;
+  label: string;
+  hint: string;
+  rank: number;
+}[] = [
+  { value: "Bajo", label: "Bajo", hint: "Pistolas", rank: 1 },
+  { value: "Medio", label: "Medio", hint: "Con bolso", rank: 2 },
+  { value: "Alto", label: "Alto", hint: "Zona Norte · con bolso", rank: 3 },
+];
+
+export function caliberRank(caliber: string): number {
+  const lower = caliber.trim().toLowerCase();
+  if (lower.startsWith("alto")) return 3;
+  if (lower.startsWith("medio")) return 2;
+  if (lower.startsWith("bajo")) return 1;
+  return 0;
+}
+
 export interface EstablishedRobberyRule {
   name: string;
   minRobbers: number;
   maxRobbers: number;
   minPolice: number;
   maxCaliber: string;
-  defaultCaliber: string;
+  defaultCaliber: CaliberTier;
+  maxCaliberRank: number;
   requiresBag: boolean;
   maxHostages: number;
   hostagesLabel: string;
@@ -18,15 +40,11 @@ export interface OtherIllegalRoleRule {
   sectionRef: string;
   keyRequirements: string;
   maxCaliber: string;
-  defaultCaliber: string;
+  defaultCaliber: CaliberTier;
   clothingHelmet: string;
 }
 
-export const CALIBER_OPTIONS = [
-  "Bajo (pistolas)",
-  "Medio (con bolso)",
-  "Alto (Zona Norte, con bolso)",
-];
+export const CALIBER_OPTIONS: CaliberTier[] = ["Bajo", "Medio", "Alto"];
 
 export const GENERAL_ROBBERY_NOTICE =
   "En todos los robos establecidos aplica: solo ODs reconocidas, ropa oficial de tu OD obligatoria, /133 previo especificando calibre, +1 policial, espera máx. 10 min y duración máx. 25 min (después entran refuerzos policiales). Bolso obligatorio si portan medio o alto calibre.";
@@ -38,7 +56,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 12,
     minPolice: 9,
     maxCaliber: "Medio (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 2,
     requiresBag: true,
     maxHostages: 3,
     hostagesLabel: "3",
@@ -52,7 +71,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 12,
     minPolice: 9,
     maxCaliber: "Alto (Zona Norte, con bolso)",
-    defaultCaliber: "Alto (Zona Norte, con bolso)",
+    defaultCaliber: "Alto",
+    maxCaliberRank: 3,
     requiresBag: true,
     maxHostages: 2,
     hostagesLabel: "2",
@@ -66,7 +86,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 12,
     minPolice: 9,
     maxCaliber: "Medio (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 2,
     requiresBag: true,
     maxHostages: 0,
     hostagesLabel: "No (0)",
@@ -80,7 +101,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 12,
     minPolice: 9,
     maxCaliber: "Medio (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 2,
     requiresBag: true,
     maxHostages: 0,
     hostagesLabel: "No (0)*",
@@ -94,7 +116,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 8,
     minPolice: 7,
     maxCaliber: "Medio (Ciudad) / Alto (Norte) (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 3,
     requiresBag: true,
     maxHostages: 0,
     hostagesLabel: "No (0)",
@@ -108,7 +131,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 8,
     minPolice: 7,
     maxCaliber: "Medio (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 2,
     requiresBag: true,
     maxHostages: 1,
     hostagesLabel: "1",
@@ -122,7 +146,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 4,
     minPolice: 4,
     maxCaliber: "Medio (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 2,
     requiresBag: true,
     maxHostages: 1,
     hostagesLabel: "1",
@@ -136,7 +161,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 6,
     minPolice: 5,
     maxCaliber: "Medio (con bolso)",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    maxCaliberRank: 2,
     requiresBag: true,
     maxHostages: 0,
     hostagesLabel: "No (0)*",
@@ -150,7 +176,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 3,
     minPolice: 3,
     maxCaliber: "Bajo (pistolas)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
+    maxCaliberRank: 1,
     requiresBag: false,
     maxHostages: 1,
     hostagesLabel: "1",
@@ -164,7 +191,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 4,
     minPolice: 2,
     maxCaliber: "Bajo (pistolas)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
+    maxCaliberRank: 1,
     requiresBag: false,
     maxHostages: 1,
     hostagesLabel: "1",
@@ -178,7 +206,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 2,
     minPolice: 4,
     maxCaliber: "Bajo (pistolas)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
+    maxCaliberRank: 1,
     requiresBag: false,
     maxHostages: 0,
     hostagesLabel: "No (0)*",
@@ -192,7 +221,8 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
     maxRobbers: 2,
     minPolice: 4,
     maxCaliber: "Bajo (pistolas)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
+    maxCaliberRank: 1,
     requiresBag: false,
     maxHostages: 0,
     hostagesLabel: "No (0)*",
@@ -208,7 +238,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     sectionRef: "Rol ilegal",
     keyRequirements: "Mantener entorno y constancia de cantidad retirada en bitácora.",
     maxCaliber: "Bajo (Ciudad) / Alto (Norte)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
     clothingHelmet: "Ropa OD obligatoria. Casco permitido en Zona Norte.",
   },
   {
@@ -216,7 +246,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     sectionRef: "#sec-9, #sec-17",
     keyRequirements: "Mín. 2 policías disponibles. /133 dentro de los 20 s.",
     maxCaliber: "Bajo (Ciudad) / Alto (Norte)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
     clothingHelmet: "Si es rol de OD: ropa OD. Casco solo en Norte.",
   },
   {
@@ -225,7 +255,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     keyRequirements:
       "Propósito IC válido (no trolling). Aviso previo mín. 5 s + entorno al efectuarlo. Para secuestrar policías: mín. 8 policías activos.",
     maxCaliber: "Bajo (Ciudad) / Alto (Norte)",
-    defaultCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
     clothingHelmet: "Ropa OD obligatoria. Casco solo en Norte.",
   },
   {
@@ -234,7 +264,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     keyRequirements:
       "Solo ODs y Policía. Sin alianzas. Prohibido lutear. Permitido disparar a conductores/ocupantes. Entorno al huir con el Drop.",
     maxCaliber: "Según zona (Ciudad/Norte) + bolso si medio/alto",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
     clothingHelmet: "Ropa OD. Cascos y blindados permitidos según normativa vigente.",
   },
   {
@@ -243,7 +273,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     keyRequirements:
       '1 vs 1, sin policía ni 3ras ODs, sin mínimo de polis/SAMU. Rol previo obligatorio (no valen alertas de territorio) + /133 diciendo "Guerra de Bandas". Cateo permitido; ganador obligado a dar atención médica.',
     maxCaliber: "Según zona + bolso si medio/alto",
-    defaultCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
     clothingHelmet: "Ropa OD obligatoria. Casco solo en Norte.",
   },
   {
@@ -251,7 +281,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     sectionRef: "#sec-20",
     keyRequirements: "Investigación IC documentada en Discord + autorización de Staff.",
     maxCaliber: "Según zona + bolso si medio/alto",
-    defaultCaliber: "Alto (Zona Norte, con bolso)",
+    defaultCaliber: "Alto",
     clothingHelmet: "Ropa OD obligatoria. Casco solo en Norte.",
   },
   {
@@ -260,7 +290,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     keyRequirements:
       "OD reconocida + sprays. Sin mínimo de polis ni entorno (salvo si hay tiroteo).",
     maxCaliber: "—",
-    defaultCaliber: "",
+    defaultCaliber: "Bajo",
     clothingHelmet: "Ropa OD obligatoria.",
   },
   {
@@ -269,7 +299,7 @@ export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
     keyRequirements:
       "Investigación IC + Staff + Ministros. Aviso 20 min antes (21:00–00:00). Máx. 15 polis.",
     maxCaliber: "Alto calibre dentro del perímetro del HQ (con bolso)",
-    defaultCaliber: "Alto (Zona Norte, con bolso)",
+    defaultCaliber: "Alto",
     clothingHelmet: "Ropa OD.",
   },
 ];

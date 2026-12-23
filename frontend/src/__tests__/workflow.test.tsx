@@ -109,6 +109,7 @@ describe("Criminal Act live UI workflow", () => {
       target: { value: "Negro mate" },
     });
 
+    fireEvent.click(screen.getByRole("radio", { name: /Calibre Medio/i }));
     fireEvent.click(screen.getByRole("button", { name: /\+ Penumbra/i }));
 
     fireEvent.click(
@@ -121,7 +122,7 @@ describe("Criminal Act live UI workflow", () => {
         postal_code: "7050",
         vehicle_model: "Kamacho",
         vehicle_color: "Negro mate",
-        weapon_caliber: "Bajo (pistolas)",
+        weapon_caliber: "Medio",
         participant_nicknames: ["Azazel", "Penumbra"],
       }),
     );

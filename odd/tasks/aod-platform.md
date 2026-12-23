@@ -283,3 +283,6 @@ del servidor de angels of death obten los nombres de todos los integrantes por f
 
 - **L8 (2026-12-23)** — User requested minimalist visual redesign with Angels of Death MC logo and loading modal (`795bb88`), followed by GAPCAM commands, La Nación RP keybinds guide, and `https://nacionroleplay.cl/normativas` link.
   - Implemented: custom `AodLogo` MC crest + favicon, glassmorphic `LoadingModal`, hairline minimalist layout across all views, `commandsGuide.ts`, `Comandos GAPCAM y Teclas` sub-tab + official normativas link in `NormativaView`, and 1-click `/gapcamsnap` + `/gapcamclip` capture shortcuts in `LiveOperationPanel`.
+
+- **L9 (2026-12-23)** — User provided official Angels of Death MC patch (`3954ac4`) and clarified initial entorno command uses `/133` rather than `/entorno`.
+  - Implemented: switched initial entorno prefix to `/133` in backend `formatters.py` and frontend `utils/formatters.ts` + `LiveOperationPanel.tsx`, cleaned clothing phrasing (`con vestimenta Negro y rojo (oficial AOD)`).

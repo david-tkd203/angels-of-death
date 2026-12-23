@@ -129,6 +129,7 @@ def _build_outcome_narrative(act: CriminalAct) -> str:
     time_str = format_spanish_time(act.started_at)
     police_str = format_police_summary(act.police_dip_count, act.police_pn_count)
     reason = act.outcome_reason
+    cp_suffix = f" (CP {act.postal_code})" if act.postal_code and act.postal_code.strip() else ""
 
     if act.is_successful:
         if reason == CriminalAct.OutcomeReason.GANARON_RINA:
@@ -154,7 +155,7 @@ def _build_outcome_narrative(act: CriminalAct) -> str:
         return (
             f"Se deja constancia formal de que el día {date_str}, a las {time_str}, "
             f"integrantes de Angels of Death (AOD) ejecutaron el procedimiento "
-            f"correspondiente a {act.crime_type} (CP {act.postal_code}), {detail}."
+            f"correspondiente a {act.crime_type}{cp_suffix}, {detail}."
         )
 
     if reason == CriminalAct.OutcomeReason.RESULTARON_ABATIDOS:
@@ -170,7 +171,7 @@ def _build_outcome_narrative(act: CriminalAct) -> str:
     return (
         f"Se deja constancia formal de que el día {date_str}, a las {time_str}, "
         f"integrantes de Angels of Death (AOD) ejecutaron el procedimiento "
-        f"correspondiente a {act.crime_type} (CP {act.postal_code}), {fail_detail}."
+        f"correspondiente a {act.crime_type}{cp_suffix}, {fail_detail}."
     )
 
 
@@ -222,9 +223,27 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         else ""
     )
 
+    cp_suffix = f" (CP {act.postal_code})" if act.postal_code and act.postal_code.strip() else ""
     caliber_line = (
         f"**Calibre declarado:** {act.weapon_caliber}\n"
         if act.weapon_caliber and act.weapon_caliber.strip()
+        else ""
+    )
+    has_gear = bool(
+        (act.clothing_color and act.clothing_color.strip())
+        or (act.vehicle_model and act.vehicle_model.strip())
+    )
+    vehicle_part = (
+        f"{act.vehicle_model} ({act.vehicle_color})"
+        if act.vehicle_model and act.vehicle_model.strip()
+        else ""
+    )
+    clothing_part = act.clothing_color.strip() if act.clothing_color else ""
+    gear_summary = " | ".join(p for p in [clothing_part, vehicle_part] if p)
+    gear_line_official = f"**Vestimenta y vehículo:** {gear_summary}\n" if has_gear else ""
+    gear_line_banner = (
+        f"**VEHÍCULO / VESTIMENTA:** {vehicle_part or 'N/A'} | Vestimenta {clothing_part or 'N/A'}\n"
+        if has_gear
         else ""
     )
 
@@ -237,12 +256,12 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         return (
             f"```\n{AOD_ASCII_BANNER}\n```\n"
             f"**📋 BITÁCORA OFICIAL | ANGELS OF DEATH (AOD)**\n\n"
-            f"**PROCEDIMIENTO:** {act.crime_type} (CP {act.postal_code})\n"
+            f"**PROCEDIMIENTO:** {act.crime_type}{cp_suffix}\n"
             f"**FECHA Y HORA:** {date_str} — {time_str}\n"
             f"**DURACIÓN:** {duration_str}\n"
             f"**RESULTADO:** {outcome_short} ({reason_label})\n"
             f"**PARTICIPANTES ({act.participant_count}):** {nicknames_str}\n"
-            f"**VEHÍCULO / VESTIMENTA:** {act.vehicle_model} ({act.vehicle_color}) | Vestimenta {act.clothing_color}\n"
+            f"{gear_line_banner}"
             f"{caliber_line}"
             f"**PROTOCOLO /133:** {alert_133_status}\n"
             f"**FUERZAS POLICIALES:** {police_str}\n\n"
@@ -262,9 +281,9 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         f"**Hora de inicio:** {time_str}\n"
         f"**Duración total:** {duration_str}\n"
         f"**Organización:** Angels of Death (AOD)\n"
-        f"**Actividad:** Procedimiento a {act.crime_type} (CP {act.postal_code})\n"
+        f"**Actividad:** Procedimiento a {act.crime_type}{cp_suffix}\n"
         f"**Integrantes ({act.participant_count}):** {nicknames_str}\n"
-        f"**Vestimenta y vehículo:** {act.clothing_color} | {act.vehicle_model} ({act.vehicle_color})\n"
+        f"{gear_line_official}"
         f"{caliber_line}"
         f"**Protocolo /133:** {alert_133_status}\n"
         f"**Presencia policial:** {police_str}\n\n"

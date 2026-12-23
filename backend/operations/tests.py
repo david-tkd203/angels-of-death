@@ -232,6 +232,35 @@ class CriminalActWorkflowTests(TestCase):
         self.assertIn("Azazel, Penumbra y Clona", bitacora)
         self.assertIn("DEATH BEFORE DISHONOR", bitacora)
 
+    def test_retroactive_act_creation_skips_entorno_and_generates_clean_bitacora(self):
+        payload = {
+            "crime_type": "Extracción de droga",
+            "postal_code": "1044",
+            "participant_count": 2,
+            "participant_nicknames": ["Azazel", "Penumbra"],
+            "weapon_caliber": "Bajo",
+            "duration_minutes": 14,
+            "is_successful": True,
+            "outcome_reason": CriminalAct.OutcomeReason.GANARON_RINA,
+            "police_dip_count": 2,
+            "police_pn_count": 0,
+            "dealer_unit_payout": 1994934,
+            "dealer_quantity": 1,
+            "loot_items": [{"name": "Coca leaf", "quantity": 65}],
+            "bitacora_style": CriminalAct.BitacoraStyle.OFFICIAL,
+        }
+        res = self.client.post(reverse("act-retroactive-create"), payload, format="json")
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.data["status"], CriminalAct.Status.COMPLETED)
+        self.assertEqual(res.data["duration_seconds"], 840)
+        self.assertEqual(res.data["dirty_money_total"], 1994934)
+        self.assertEqual(len(res.data["loot_items"]), 1)
+        bitacora = res.data["bitacora_text"]
+        self.assertIn("Azazel y Penumbra", bitacora)
+        self.assertIn("65 Coca leaf", bitacora)
+        self.assertIn("$1.994.934", bitacora)
+        self.assertNotIn("Vestimenta y vehículo:", bitacora)
+
 
 class DiscordPublishingAndConfigTests(TestCase):
     def setUp(self):

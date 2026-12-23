@@ -261,3 +261,67 @@ class FinishCriminalActSerializer(serializers.Serializer):
     )
     publish_to_discord = serializers.BooleanField(default=False)
     discord_channel_config_id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class RetroactiveLootItemSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    quantity = serializers.IntegerField(min_value=1, default=1)
+
+    def validate_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("El nombre del artículo es obligatorio.")
+        return cleaned
+
+
+class RetroactiveCriminalActSerializer(serializers.Serializer):
+    crime_type = serializers.CharField(max_length=120)
+    postal_code = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
+    participant_count = serializers.IntegerField(min_value=1, max_value=50, default=1)
+    participant_nicknames = serializers.ListField(
+        child=serializers.CharField(max_length=80),
+        allow_empty=False,
+    )
+    weapon_caliber = serializers.CharField(
+        max_length=80, required=False, allow_blank=True, default=""
+    )
+    started_at = serializers.DateTimeField(required=False, allow_null=True)
+    duration_minutes = serializers.IntegerField(
+        min_value=0, max_value=600, required=False, allow_null=True
+    )
+    alert_133_used = serializers.BooleanField(default=False)
+    is_successful = serializers.BooleanField()
+    outcome_reason = serializers.ChoiceField(choices=CriminalAct.OutcomeReason.choices)
+    outcome_notes = serializers.CharField(required=False, allow_blank=True, default="")
+    police_dip_count = serializers.IntegerField(min_value=0, default=0)
+    police_pn_count = serializers.IntegerField(min_value=0, default=0)
+    dealer_unit_payout = serializers.IntegerField(min_value=0, default=0)
+    dealer_quantity = serializers.IntegerField(min_value=0, default=1)
+    dirty_money_total = serializers.IntegerField(min_value=0, required=False, allow_null=True)
+    loot_items = RetroactiveLootItemSerializer(many=True, required=False, default=list)
+    bitacora_style = serializers.ChoiceField(
+        choices=CriminalAct.BitacoraStyle.choices,
+        default=CriminalAct.BitacoraStyle.OFFICIAL,
+    )
+    publish_to_discord = serializers.BooleanField(default=False)
+    discord_channel_config_id = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate_crime_type(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Debe especificar el tipo de delito.")
+        return cleaned
+
+    def validate_participant_nicknames(self, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value if item and item.strip()]
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Debe ingresar al menos un apodo de los integrantes participantes."
+            )
+        return cleaned
+
+    def validate(self, attrs):
+        nicknames = attrs.get("participant_nicknames", [])
+        if len(nicknames) > attrs.get("participant_count", 1):
+            attrs["participant_count"] = len(nicknames)
+        return attrs

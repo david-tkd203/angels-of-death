@@ -14,11 +14,17 @@ from .views import (
     LootItemListCreateView,
     OperationsStatsView,
     PublishActDiscordView,
+    RetroactiveCriminalActCreateView,
     TriggerAlert133View,
 )
 
 urlpatterns = [
     path("acts/", CriminalActListCreateView.as_view(), name="act-list"),
+    path(
+        "acts/retroactive/",
+        RetroactiveCriminalActCreateView.as_view(),
+        name="act-retroactive-create",
+    ),
     path("acts/active/", ActiveCriminalActView.as_view(), name="act-active"),
     path("acts/stats/", OperationsStatsView.as_view(), name="act-stats"),
     path("acts/<int:pk>/", CriminalActDetailView.as_view(), name="act-detail"),

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.core.cache import cache
 from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
@@ -24,6 +26,7 @@ from .serializers import (
     DiscordChannelConfigSerializer,
     FinishCriminalActSerializer,
     LootItemSerializer,
+    RetroactiveCriminalActSerializer,
     StartCriminalActSerializer,
 )
 
@@ -131,6 +134,121 @@ class ActiveCriminalActView(APIView):
             return Response({"active_act": None})
         return Response(
             {"active_act": CriminalActSerializer(act, context={"request": request}).data}
+        )
+
+
+class RetroactiveCriminalActCreateView(APIView):
+    """Creates a completed criminal act directly in history without live entorno or stopwatch."""
+
+    permission_classes = [IsAODMember]
+
+    def post(self, request):
+        serializer = RetroactiveCriminalActSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        started_at = data.get("started_at") or timezone.now()
+        duration_minutes = data.get("duration_minutes")
+        duration_seconds = (
+            int(duration_minutes) * 60 if duration_minutes is not None else None
+        )
+        ended_at = (
+            started_at + timedelta(seconds=duration_seconds)
+            if duration_seconds is not None
+            else started_at
+        )
+
+        unit_payout = data["dealer_unit_payout"]
+        quantity = data["dealer_quantity"]
+        explicit_total = data.get("dirty_money_total")
+        total_dirty_money = (
+            explicit_total if explicit_total is not None else unit_payout * quantity
+        )
+
+        act = CriminalAct.objects.create(
+            created_by=request.user,
+            crime_type=data["crime_type"],
+            postal_code=data["postal_code"],
+            participant_count=data["participant_count"],
+            participant_nicknames=data["participant_nicknames"],
+            weapon_caliber=data["weapon_caliber"],
+            clothing_color="",
+            vehicle_model="",
+            vehicle_color="",
+            status=CriminalAct.Status.COMPLETED,
+            started_at=started_at,
+            ended_at=ended_at,
+            duration_seconds=duration_seconds,
+            alert_133_used=data["alert_133_used"],
+            is_successful=data["is_successful"],
+            outcome_reason=data["outcome_reason"],
+            outcome_notes=data["outcome_notes"],
+            police_dip_count=data["police_dip_count"],
+            police_pn_count=data["police_pn_count"],
+            dealer_unit_payout=unit_payout,
+            dealer_quantity=quantity,
+            dirty_money_total=total_dirty_money,
+            bitacora_style=data["bitacora_style"],
+        )
+
+        for item in data.get("loot_items", []):
+            LootItem.objects.create(
+                act=act,
+                name=item["name"],
+                quantity=item["quantity"],
+            )
+
+        act.bitacora_text = format_formal_bitacora(act)
+        act.save(update_fields=["bitacora_text"])
+
+        record_audit(
+            action="ACT_RETROACTIVE_CREATED",
+            summary=f"Registro posterior en historial: {act.crime_type} (#{act.pk}) — {'VICTORIA' if act.is_successful else 'DERROTA'}.",
+            request=request,
+            target_type="criminal_act",
+            target_id=act.pk,
+            metadata={
+                "is_successful": act.is_successful,
+                "outcome_reason": act.outcome_reason,
+                "dirty_money_total": act.dirty_money_total,
+                "participant_nicknames": act.participant_nicknames,
+            },
+        )
+
+        if data.get("publish_to_discord"):
+            config = resolve_channel_config(data.get("discord_channel_config_id"))
+            try:
+                result = DiscordPublisher.publish_act(act, config, force_resend=False)
+                if not result.skipped_duplicate:
+                    record_audit(
+                        action="DISCORD_PUBLISHED",
+                        summary=f"Bitácora posterior #{act.pk} ({act.crime_type}) publicada en Discord.",
+                        request=request,
+                        target_type="criminal_act",
+                        target_id=act.pk,
+                        metadata={
+                            "message_id": result.message_id,
+                            "channel_name": config.name if config else "default",
+                            "channel_id": config.channel_id if config else "",
+                        },
+                    )
+            except DiscordPublishError as exc:
+                record_audit(
+                    action="DISCORD_PUBLISH_FAILED",
+                    summary=f"Error al publicar bitácora posterior #{act.pk} en Discord.",
+                    request=request,
+                    target_type="criminal_act",
+                    target_id=act.pk,
+                    metadata={"error": str(exc)[:250]},
+                )
+
+        act = (
+            CriminalAct.objects.prefetch_related("loot_items", "evidence_images")
+            .get(pk=act.pk)
+        )
+        return Response(
+            CriminalActSerializer(act, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
         )
 
 

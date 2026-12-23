@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ActForm } from "../components/ActForm";
 import { FinishActModal } from "../components/FinishActModal";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
+import { RetroactiveActModal } from "../components/RetroactiveActModal";
 import type { CriminalAct } from "../types";
 import {
   buildEntornoPreview,
@@ -203,6 +204,42 @@ describe("Criminal Act live UI workflow", () => {
         dealer_unit_payout: 2550000,
         dealer_quantity: 20,
         dirty_money_total: 51000000,
+      }),
+      [
+        { file: lootFile, caption: "Botín obtenido" },
+        { file: teamFile, caption: "Equipo participante" },
+      ],
+    );
+  });
+
+  it("allows recording a retroactive criminal act directly from History without entorno or stopwatch", async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    render(
+      <RetroactiveActModal
+        defaultNickname="Azazel"
+        members={[]}
+        channels={[]}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const lootFile = new File(["loot"], "botin.png", { type: "image/png" });
+    const teamFile = new File(["team"], "equipo.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/Foto del botín obtenido/i), {
+      target: { files: [lootFile] },
+    });
+    fireEvent.change(screen.getByLabelText(/Foto del equipo participante/i), {
+      target: { files: [teamFile] },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Guardar en historial/i }));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        crime_type: "Tiendas (24/7)",
+        participant_nicknames: ["Azazel"],
+        is_successful: true,
       }),
       [
         { file: lootFile, caption: "Botín obtenido" },

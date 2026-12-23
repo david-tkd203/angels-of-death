@@ -11,6 +11,7 @@ import type {
   LootItem,
   MemberDirectoryResponse,
   OperationsStats,
+  RetroactiveActPayload,
   StartActPayload,
 } from "../types";
 
@@ -132,6 +133,11 @@ export const operationsApi = {
   getStats: () => request<OperationsStats>("/api/operations/acts/stats/"),
   startAct: (payload: StartActPayload) =>
     request<CriminalAct>("/api/operations/acts/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  createRetroactiveAct: (payload: RetroactiveActPayload) =>
+    request<CriminalAct>("/api/operations/acts/retroactive/", {
       method: "POST",
       body: JSON.stringify(payload),
     }),

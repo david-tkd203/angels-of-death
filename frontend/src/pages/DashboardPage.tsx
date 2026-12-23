@@ -24,6 +24,7 @@ import { HistoryView } from "../components/HistoryView";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
 import { LoadingModal } from "../components/LoadingModal";
 import { NormativaView } from "../components/NormativaView";
+import { RetroactiveActModal } from "../components/RetroactiveActModal";
 import { useAuth } from "../context/AuthContext";
 import type {
   BitacoraStyle,
@@ -33,6 +34,7 @@ import type {
   FinishActPayload,
   MemberSummary,
   OperationsStats,
+  RetroactiveActPayload,
   StartActPayload,
 } from "../types";
 
@@ -58,6 +60,7 @@ export function DashboardPage() {
   const [membersSource, setMembersSource] = useState<"discord_guild" | "local_db">("local_db");
   const [membersWarning, setMembersWarning] = useState("");
   const [showFinishModal, setShowFinishModal] = useState(false);
+  const [showRetroactiveModal, setShowRetroactiveModal] = useState(false);
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(user?.display_nickname || "");
   const [loadingData, setLoadingData] = useState(true);
@@ -181,6 +184,42 @@ export function DashboardPage() {
       setShowFinishModal(false);
       setActiveAct(null);
       setLastCompletedAct(finished);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleConfirmRetroactive = async (
+    payload: RetroactiveActPayload,
+    evidences: EvidenceUploadEntry[],
+  ) => {
+    setOverlay({
+      title: payload.publish_to_discord
+        ? "Registrando y publicando bitácora..."
+        : "Guardando acto en historial...",
+      subtitle:
+        evidences.length > 0
+          ? `Subiendo ${evidences.length} foto(s) y generando bitácora formal`
+          : "Registrando procedimiento posterior en Angels of Death MC",
+    });
+    try {
+      const shouldPublish = payload.publish_to_discord;
+      const created = await operationsApi.createRetroactiveAct({
+        ...payload,
+        publish_to_discord: shouldPublish && evidences.length === 0,
+      });
+      for (const entry of evidences) {
+        await operationsApi.uploadEvidence(created.id, entry.file, entry.caption);
+      }
+      if (shouldPublish && evidences.length > 0) {
+        await operationsApi.publishDiscord(created.id, {
+          discord_channel_config_id: payload.discord_channel_config_id,
+          bitacora_style: payload.bitacora_style,
+          force_resend: false,
+        });
+      }
+      setShowRetroactiveModal(false);
       await loadAll();
     } finally {
       setOverlay(null);
@@ -423,6 +462,7 @@ export function DashboardPage() {
                   })
                 }
                 onDeleteAct={handleDeleteAct}
+                onOpenRetroactiveModal={() => setShowRetroactiveModal(true)}
               />
             )}
 
@@ -457,6 +497,16 @@ export function DashboardPage() {
           channels={channels}
           onClose={() => setShowFinishModal(false)}
           onConfirm={handleConfirmFinish}
+        />
+      )}
+
+      {showRetroactiveModal && (
+        <RetroactiveActModal
+          defaultNickname={user?.display_nickname || ""}
+          members={members}
+          channels={channels}
+          onClose={() => setShowRetroactiveModal(false)}
+          onConfirm={handleConfirmRetroactive}
         />
       )}
     </div>

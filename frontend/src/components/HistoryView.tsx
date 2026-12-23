@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Plus,
   Search,
   Send,
   Trash2,
@@ -25,6 +26,7 @@ interface HistoryViewProps {
     forceResend?: boolean,
   ) => Promise<void>;
   onDeleteAct: (actId: number) => Promise<void>;
+  onOpenRetroactiveModal: () => void;
 }
 
 export function HistoryView({
@@ -34,6 +36,7 @@ export function HistoryView({
   isAdmin,
   onPublishDiscord,
   onDeleteAct,
+  onOpenRetroactiveModal,
 }: HistoryViewProps) {
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -145,24 +148,34 @@ export function HistoryView({
               Registro de procedimientos completados de Angels of Death MC.
             </p>
           </div>
-          <div style={{ position: "relative", minWidth: 260 }}>
-            <Search
-              size={14}
-              style={{
-                position: "absolute",
-                left: 11,
-                top: "50%",
-                transform: "translateY(-50%)",
-                color: "var(--text-muted)",
-              }}
-            />
-            <input
-              className="input"
-              style={{ paddingLeft: 32 }}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por delito, CP o apodo..."
-            />
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ position: "relative", minWidth: 240 }}>
+              <Search
+                size={14}
+                style={{
+                  position: "absolute",
+                  left: 11,
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  color: "var(--text-muted)",
+                }}
+              />
+              <input
+                className="input"
+                style={{ paddingLeft: 32 }}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por delito, CP o apodo..."
+              />
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onOpenRetroactiveModal}
+            >
+              <Plus size={15} />
+              Agregar acto delictual
+            </button>
           </div>
         </div>
 

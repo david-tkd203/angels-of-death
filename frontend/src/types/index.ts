@@ -125,6 +125,29 @@ export interface FinishActPayload {
   discord_channel_config_id?: number | null;
 }
 
+export interface RetroactiveActPayload {
+  crime_type: string;
+  postal_code?: string;
+  participant_count: number;
+  participant_nicknames: string[];
+  weapon_caliber?: string;
+  started_at?: string | null;
+  duration_minutes?: number | null;
+  alert_133_used?: boolean;
+  is_successful: boolean;
+  outcome_reason: OutcomeReason;
+  outcome_notes: string;
+  police_dip_count: number;
+  police_pn_count: number;
+  dealer_unit_payout: number;
+  dealer_quantity: number;
+  dirty_money_total?: number | null;
+  loot_items: { name: string; quantity: number }[];
+  bitacora_style: BitacoraStyle;
+  publish_to_discord: boolean;
+  discord_channel_config_id?: number | null;
+}
+
 export interface OperationsStats {
   in_progress: number;
   total_completed: number;

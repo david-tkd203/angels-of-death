@@ -156,9 +156,35 @@ def _send_bot_message(
                 )
         else:
             response = requests.post(url, headers=headers, json=payload, timeout=15)
-        response.raise_for_status()
+        if not response.ok:
+            err_code = None
+            err_msg = ""
+            try:
+                err_data = response.json()
+                if isinstance(err_data, dict):
+                    err_code = err_data.get("code")
+                    err_msg = str(err_data.get("message") or "")
+            except ValueError:
+                pass
+            if response.status_code == 403:
+                if err_code == 50001:
+                    raise DiscordPublishError(
+                        f"Discord rechazó el envío al canal {channel_id} (HTTP 403 · código 50001: Missing Access). "
+                        "El Bot no está dentro de ese servidor o el canal es privado y el rol del Bot no tiene permiso «Ver canal»."
+                    )
+                if err_code == 50013:
+                    raise DiscordPublishError(
+                        f"Discord rechazó el envío al canal {channel_id} (HTTP 403 · código 50013: Missing Permissions). "
+                        "Otorgue al Bot los permisos «Enviar mensajes» y «Adjuntar archivos» en ese canal."
+                    )
+            detail = f"{response.status_code} ({err_code}: {err_msg})" if err_msg else f"HTTP {response.status_code}"
+            raise DiscordPublishError(
+                f"Error al publicar mediante Bot de Discord en canal {channel_id}: {detail}"
+            )
         data = response.json() if response.content else {}
         return str(data.get("id", ""))
+    except DiscordPublishError:
+        raise
     except requests.RequestException as exc:
         raise DiscordPublishError(f"Error al publicar mediante Bot de Discord: {exc}") from exc
 
@@ -311,11 +337,8 @@ class DiscordPublisher:
 
         try:
             story.refresh_from_db()
+            webhook_url = (settings.DISCORD_AOD_HISTORIA_WEBHOOK_URL or "").strip()
             channel_id = settings.DISCORD_AOD_HISTORIA_CHANNEL_ID
-            if not channel_id or not is_valid_discord_snowflake(channel_id):
-                raise DiscordPublishError(
-                    "DISCORD_AOD_HISTORIA_CHANNEL_ID no está configurado con un ID de canal válido."
-                )
 
             content = format_business_story_discord(story)
             image_paths = [
@@ -330,12 +353,19 @@ class DiscordPublisher:
             )
 
             try:
-                message_id = _send_bot_message(
-                    channel_id,
-                    content,
-                    image_paths,
-                    nonce=nonce,
-                )
+                if webhook_url:
+                    message_id = _send_webhook(webhook_url, content, image_paths)
+                elif channel_id and is_valid_discord_snowflake(channel_id):
+                    message_id = _send_bot_message(
+                        channel_id,
+                        content,
+                        image_paths,
+                        nonce=nonce,
+                    )
+                else:
+                    raise DiscordPublishError(
+                        "Configure DISCORD_AOD_HISTORIA_CHANNEL_ID (Bot) o DISCORD_AOD_HISTORIA_WEBHOOK_URL (Webhook)."
+                    )
             except DiscordPublishError as exc:
                 story.discord_last_error = str(exc)
                 story.discord_publishing = False

@@ -168,6 +168,9 @@ DISCORD_AOD_HISTORIA_CHANNEL_ID = os.getenv(
     "DISCORD_AOD_HISTORIA_CHANNEL_ID", "1491970696446742562"
 ).strip()
 DISCORD_AOD_WEBHOOK_URL = os.getenv("DISCORD_AOD_WEBHOOK_URL", "").strip()
+DISCORD_AOD_HISTORIA_WEBHOOK_URL = os.getenv(
+    "DISCORD_AOD_HISTORIA_WEBHOOK_URL", ""
+).strip()
 DISCORD_NACION_RP_WEBHOOK_URL = os.getenv("DISCORD_NACION_RP_WEBHOOK_URL", "").strip()
 
 # Explicit local development auth fallback (fails closed whenever DEBUG=False)

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   Edit3,
   ImagePlus,
   Phone,
@@ -43,6 +45,24 @@ function trustBadgeClass(level: TrustLevel): string {
   return TRUST_LEVELS.find((t) => t.value === level)?.badgeClass || "badge-neutral";
 }
 
+function formatStoryForCopy(story: BusinessStory): string {
+  const lines = [
+    "📖 **HISTORIA Y NEGOCIOS EN LA CITY | ANGELS OF DEATH (AOD)**",
+    "",
+    `**Integrante AOD que reporta:** ${story.member_nickname}`,
+    `**Fecha:** ${story.occurred_at || formatDateTime(story.created_at)}`,
+    `**Persona / Apodo:** ${story.contact_name}`,
+  ];
+  if (story.contact_phone) lines.push(`**Teléfono IC:** ${story.contact_phone}`);
+  if (story.contact_affiliation) lines.push(`**Banda / Facción:** ${story.contact_affiliation}`);
+  lines.push(`**Tipo de negocio:** ${story.deal_type_label}`);
+  lines.push(`**Qué vendió / negoció:** ${story.items_summary}`);
+  if (story.approx_amount) lines.push(`**Monto / valor aproximado:** ${story.approx_amount}`);
+  lines.push(`**Evaluación integridad OD:** ${story.trust_level_label}`);
+  lines.push("", "📝 **RELATO DETALLADO**", story.story_text, "", "**ANGELS OF DEATH — AOD**");
+  return lines.join("\n");
+}
+
 interface StoryViewProps {
   stories: BusinessStory[];
   defaultNickname: string;
@@ -78,6 +98,7 @@ export function StoryView({
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [editingStoryId, setEditingStoryId] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
   const [publishingId, setPublishingId] = useState<number | null>(null);
   const publishingRef = useRef<number | null>(null);
 
@@ -158,6 +179,16 @@ export function StoryView({
     setPublishToDiscord(!story.discord_published);
     setError(null);
     setShowModal(true);
+  };
+
+  const handleCopyStory = async (story: BusinessStory) => {
+    try {
+      await navigator.clipboard.writeText(formatStoryForCopy(story));
+      setCopiedId(story.id);
+      window.setTimeout(() => setCopiedId((c) => (c === story.id ? null : c)), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
   };
 
   const handleRetryPublish = async (story: BusinessStory) => {
@@ -544,6 +575,14 @@ export function StoryView({
                       )}
 
                       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => handleCopyStory(story)}
+                        >
+                          {copiedId === story.id ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedId === story.id ? "Copiado" : "Copiar texto"}
+                        </button>
                         {story.can_edit && (
                           <button
                             type="button"

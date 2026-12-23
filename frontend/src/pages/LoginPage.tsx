@@ -43,7 +43,7 @@ export function LoginPage() {
       />
 
       <div className="login-card">
-        <AodLogo size={116} />
+        <AodLogo size={142} />
 
         <h1
           style={{

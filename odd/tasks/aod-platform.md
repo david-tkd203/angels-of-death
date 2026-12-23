@@ -280,3 +280,6 @@ del servidor de angels of death obten los nombres de todos los integrantes por f
 
 - **L7 (2026-12-23)** — User request (verbatim): `"agrega al id de este usuario y al mio acceso completo al discord, log y todo, auditoria, etc\n1095390976446578829"`.
   - Implemented: added `1095390976446578829` alongside `563180352911310853` in default `DISCORD_ADMIN_USER_IDS`, synced both `is_staff` and `is_superuser` for Discord-linked admins, created `AuditLog` model (`accounts/migrations/0002_auditlog.py`) + `record_audit` across auth, operations, and Discord actions (without logging secrets), added `GET /api/auth/audit-logs/` (`IsAODAdmin`-only) and `AuditLogView` tab + Django Admin link.
+
+- **L8 (2026-12-23)** — User requested minimalist visual redesign with Angels of Death MC logo and loading modal (`795bb88`), followed by GAPCAM commands, La Nación RP keybinds guide, and `https://nacionroleplay.cl/normativas` link.
+  - Implemented: custom `AodLogo` MC crest + favicon, glassmorphic `LoadingModal`, hairline minimalist layout across all views, `commandsGuide.ts`, `Comandos GAPCAM y Teclas` sub-tab + official normativas link in `NormativaView`, and 1-click `/gapcamsnap` + `/gapcamclip` capture shortcuts in `LiveOperationPanel`.

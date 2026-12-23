@@ -129,6 +129,7 @@ class CriminalAct(models.Model):
         default=BitacoraStyle.OFFICIAL,
     )
     bitacora_text = models.TextField(blank=True)
+    discord_publishing = models.BooleanField(default=False)
     discord_published = models.BooleanField(default=False)
     discord_published_at = models.DateTimeField(null=True, blank=True)
     discord_channel_config = models.ForeignKey(

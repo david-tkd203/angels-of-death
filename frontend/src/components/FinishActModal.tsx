@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   DollarSign,
@@ -76,6 +76,7 @@ export function FinishActModal({
   );
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const computedTotal = Math.max(0, dealerUnitPayout) * Math.max(0, dealerQuantity);
@@ -97,6 +98,8 @@ export function FinishActModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError(null);
     setSubmitting(true);
     try {
@@ -119,6 +122,7 @@ export function FinishActModal({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo finalizar el procedimiento.");
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

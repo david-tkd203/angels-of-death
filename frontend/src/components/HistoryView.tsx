@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -20,7 +20,11 @@ interface HistoryViewProps {
   stats: OperationsStats | null;
   channels: DiscordChannelConfig[];
   isAdmin: boolean;
-  onPublishDiscord: (actId: number, channelId?: number | null) => Promise<void>;
+  onPublishDiscord: (
+    actId: number,
+    channelId?: number | null,
+    forceResend?: boolean,
+  ) => Promise<void>;
   onDeleteAct: (actId: number) => Promise<void>;
 }
 
@@ -36,6 +40,7 @@ export function HistoryView({
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const busyRef = useRef<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -61,12 +66,26 @@ export function HistoryView({
     }
   };
 
-  const handlePublish = async (actId: number) => {
-    setBusyId(actId);
+  const handlePublish = async (act: CriminalAct) => {
+    if (busyRef.current !== null) return;
+    if (
+      act.discord_published &&
+      !window.confirm(
+        "Esta bitácora ya fue publicada en Discord. ¿Desea reenviarla nuevamente?",
+      )
+    ) {
+      return;
+    }
+    busyRef.current = act.id;
+    setBusyId(act.id);
     setFeedback(null);
     const defaultCh = channels.find((c) => c.is_default) || channels[0] || null;
     try {
-      await onPublishDiscord(actId, defaultCh ? defaultCh.id : null);
+      await onPublishDiscord(
+        act.id,
+        defaultCh ? defaultCh.id : null,
+        act.discord_published,
+      );
       setFeedback({ type: "ok", text: "Bitácora enviada correctamente a Discord." });
     } catch (err) {
       setFeedback({
@@ -74,6 +93,7 @@ export function HistoryView({
         text: err instanceof Error ? err.message : "No se pudo publicar en Discord.",
       });
     } finally {
+      busyRef.current = null;
       setBusyId(null);
     }
   };
@@ -268,7 +288,7 @@ export function HistoryView({
                           type="button"
                           className="btn btn-discord btn-sm"
                           disabled={busyId === act.id}
-                          onClick={() => handlePublish(act.id)}
+                          onClick={() => handlePublish(act)}
                         >
                           <Send size={14} />
                           {busyId === act.id

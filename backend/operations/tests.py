@@ -4,6 +4,7 @@ import tempfile
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -379,6 +380,7 @@ class DiscordPublishingAndConfigTests(TestCase):
     @patch("operations.discord_publisher.requests.post")
     @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")
     def test_send_test_message_via_bot_channel(self, mock_post):
+        cache.clear()
         mock_response = MagicMock()
         mock_response.content = b'{"id": "111111111111111111"}'
         mock_response.json.return_value = {"id": "111111111111111111"}
@@ -400,3 +402,100 @@ class DiscordPublishingAndConfigTests(TestCase):
             mock_post.call_args.kwargs["headers"]["Authorization"],
             "Bot bot-secret-token",
         )
+        sent_payload = mock_post.call_args.kwargs["json"]
+        self.assertTrue(sent_payload.get("enforce_nonce"))
+        self.assertTrue(sent_payload.get("nonce"))
+
+        # Rapid duplicate test call within cooldown must NOT send a second Discord message
+        dup_res = self.client.post(reverse("discord-channel-test", args=[config.id]))
+        self.assertEqual(dup_res.status_code, 429)
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("operations.discord_publisher.requests.post")
+    @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")
+    def test_finish_and_publish_are_idempotent_and_prevent_duplicate_discord_messages(
+        self, mock_post
+    ):
+        cache.clear()
+        mock_response = MagicMock()
+        mock_response.content = b'{"id": "555555555555555555"}'
+        mock_response.json.return_value = {"id": "555555555555555555"}
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        config = DiscordChannelConfig.objects.create(
+            name="Bitácora OD 2 AOD",
+            server_type=DiscordChannelConfig.ServerType.NACION_RP,
+            guild_id="1491970695306149898",
+            delivery_mode=DiscordChannelConfig.DeliveryMode.BOT,
+            channel_id="1509715831066722544",
+            is_default=True,
+        )
+        act = CriminalAct.objects.create(
+            created_by=self.admin_user,
+            crime_type="Tiendas (24/7)",
+            participant_count=2,
+            participant_nicknames=["Azazel", "Penumbra"],
+            clothing_color="Negro",
+            vehicle_model="Kamacho",
+            vehicle_color="Negro",
+            postal_code="3012",
+        )
+
+        self.client.force_authenticate(user=self.admin_user)
+        payload = {
+            "is_successful": True,
+            "outcome_reason": CriminalAct.OutcomeReason.GANARON_RINA,
+            "police_dip_count": 3,
+            "police_pn_count": 0,
+            "dealer_unit_payout": 1500000,
+            "dealer_quantity": 1,
+            "publish_to_discord": True,
+            "discord_channel_config_id": config.id,
+        }
+
+        res1 = self.client.post(reverse("act-finish", args=[act.id]), payload, format="json")
+        res2 = self.client.post(reverse("act-finish", args=[act.id]), payload, format="json")
+        res3 = self.client.post(
+            reverse("act-publish-discord", args=[act.id]),
+            {"discord_channel_config_id": config.id},
+            format="json",
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res3.status_code, 200)
+        self.assertEqual(mock_post.call_count, 1)
+
+    @patch("operations.discord_publisher.requests.post")
+    @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")
+    def test_in_flight_db_lock_skips_concurrent_discord_publish(self, mock_post):
+        cache.clear()
+        config = DiscordChannelConfig.objects.create(
+            name="Bitácora OD 2 AOD",
+            server_type=DiscordChannelConfig.ServerType.NACION_RP,
+            guild_id="1491970695306149898",
+            delivery_mode=DiscordChannelConfig.DeliveryMode.BOT,
+            channel_id="1509715831066722544",
+            is_default=True,
+        )
+        act = CriminalAct.objects.create(
+            created_by=self.admin_user,
+            crime_type="Tiendas (24/7)",
+            participant_count=1,
+            participant_nicknames=["Azazel"],
+            clothing_color="Negro",
+            vehicle_model="Kamacho",
+            vehicle_color="Negro",
+            postal_code="3012",
+            status=CriminalAct.Status.COMPLETED,
+            is_successful=True,
+            discord_publishing=True,
+        )
+        self.client.force_authenticate(user=self.admin_user)
+        res = self.client.post(
+            reverse("act-publish-discord", args=[act.id]),
+            {"discord_channel_config_id": config.id, "force_resend": True},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(mock_post.call_count, 0)

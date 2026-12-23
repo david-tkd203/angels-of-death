@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -200,13 +201,14 @@ class FinishCriminalActView(APIView):
         act.bitacora_text = format_formal_bitacora(act)
         act.save()
 
-        if data.get("publish_to_discord"):
+        if data.get("publish_to_discord") and not act.discord_published:
             config = resolve_channel_config(data.get("discord_channel_config_id"))
             try:
-                DiscordPublisher.publish_act(act, config)
+                DiscordPublisher.publish_act(act, config, force_resend=False)
             except DiscordPublishError:
                 pass  # Error is persisted on act.discord_last_error so the operation itself stays saved.
 
+        act.refresh_from_db()
         return Response(CriminalActSerializer(act, context={"request": request}).data)
 
 
@@ -218,16 +220,31 @@ class PublishActDiscordView(APIView):
             CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
             pk=act_id,
         )
+        force_resend = bool(request.data.get("force_resend", False))
         style = request.data.get("bitacora_style")
         if style in dict(CriminalAct.BitacoraStyle.choices):
             act.bitacora_style = style
             act.bitacora_text = format_formal_bitacora(act)
             act.save(update_fields=["bitacora_style", "bitacora_text"])
 
+        if force_resend:
+            lock_key = f"discord:publish_cooldown:{act.pk}"
+            if not cache.add(lock_key, True, timeout=10):
+                return Response(
+                    {
+                        "detail": (
+                            "Esta bitácora ya fue enviada hace unos segundos. "
+                            "Espere 10 segundos antes de reenviar."
+                        ),
+                        "act": CriminalActSerializer(act, context={"request": request}).data,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
         config_id = request.data.get("discord_channel_config_id")
         config = resolve_channel_config(config_id)
         try:
-            DiscordPublisher.publish_act(act, config)
+            DiscordPublisher.publish_act(act, config, force_resend=force_resend)
         except DiscordPublishError as exc:
             return Response(
                 {
@@ -237,6 +254,7 @@ class PublishActDiscordView(APIView):
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
+        act.refresh_from_db()
         return Response(CriminalActSerializer(act, context={"request": request}).data)
 
 
@@ -349,9 +367,21 @@ class DiscordChannelTestView(APIView):
 
     def post(self, request, pk: int):
         config = get_object_or_404(DiscordChannelConfig, pk=pk)
+        lock_key = f"discord:test_cooldown:{config.pk}"
+        if not cache.add(lock_key, True, timeout=10):
+            return Response(
+                {
+                    "detail": (
+                        "Ya se envió un mensaje de prueba recientemente a este canal. "
+                        "Espere 10 segundos antes de probar nuevamente."
+                    )
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         try:
             message_id = DiscordPublisher.send_test_message(config)
         except DiscordPublishError as exc:
+            cache.delete(lock_key)
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
         return Response(
             {

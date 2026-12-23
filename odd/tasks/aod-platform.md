@@ -270,3 +270,10 @@ del servidor de angels of death obten los nombres de todos los integrantes por f
 
 - **L5 (2026-12-23)** — User added La Nación RP OD guild ID `1491970695306149898` and complete official robbery & illegal role rules (12 established robberies, 7 other illegal roles, gear/bag/helmet rules, caliber in `/133`, 10 min wait / 25 min police reinforcements).
   - Implemented: updated guild ID (`db56151`), added `weapon_caliber` model field & migration (`0002_criminalact_weapon_caliber.py`), caliber-aware `/entorno` & `/133` (including `"Guerra de Bandas"`), official `robberyRules.ts` catalog, live normative card + out-of-range thief warning + bolso reminder in `ActForm`, live 25m reinforcement countdown/alert in `LiveOperationPanel`, and full `Normativa` tab with 1-click launch.
+
+- **L6 (2026-12-23)** — User bug report (verbatim): `"resuelve bugs, ya que esta enviando el mismo mensaje 3 veces"`.
+  - Root causes & fixes:
+    1. Added atomic DB in-flight lock (`CriminalAct.discord_publishing`, migration `0003_criminalact_discord_publishing.py`) and idempotency guard (`discord_published=False` unless `force_resend=True`) so duplicate `/finish/` or `/publish-discord/` calls never double-send.
+    2. Added Discord Bot API native deduplication (`nonce` + `enforce_nonce: True`) and 10-second per-act/per-channel cooldown locks (`HTTP 429`).
+    3. Switched Gunicorn default to `--workers 1 --threads 4` with SQLite `timeout: 20` to prevent SQLite multi-worker lock contention and share cooldown cache cleanly.
+    4. Added synchronous `useRef` submit/click guards across `FinishActModal`, `BitacoraPreview`, `HistoryView`, `DiscordConfigView`, and `ActForm`, plus explicit confirmation before resending already-published bitácoras.

@@ -144,7 +144,11 @@ export function DashboardPage() {
 
   const handlePublishDiscord = async (
     actId: number,
-    options?: { discord_channel_config_id?: number | null; bitacora_style?: BitacoraStyle },
+    options?: {
+      discord_channel_config_id?: number | null;
+      bitacora_style?: BitacoraStyle;
+      force_resend?: boolean;
+    },
   ) => {
     const updated = await operationsApi.publishDiscord(actId, options);
     if (lastCompletedAct?.id === actId) {
@@ -316,8 +320,11 @@ export function DashboardPage() {
                 stats={stats}
                 channels={channels}
                 isAdmin={Boolean(user?.is_aod_admin)}
-                onPublishDiscord={(actId, channelId) =>
-                  handlePublishDiscord(actId, { discord_channel_config_id: channelId })
+                onPublishDiscord={(actId, channelId, forceResend) =>
+                  handlePublishDiscord(actId, {
+                    discord_channel_config_id: channelId,
+                    force_resend: forceResend,
+                  })
                 }
                 onDeleteAct={handleDeleteAct}
               />

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Plus,
@@ -53,7 +53,9 @@ export function DiscordConfigView({
   const [channelId, setChannelId] = useState("1509715831066722544");
   const [isDefault, setIsDefault] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [testingId, setTestingId] = useState<number | null>(null);
+  const testingRef = useRef<number | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -65,6 +67,8 @@ export function DiscordConfigView({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setStatusMsg(null);
     setSubmitting(true);
     try {
@@ -87,11 +91,14 @@ export function DiscordConfigView({
         text: err instanceof Error ? err.message : "No se pudo guardar la configuración.",
       });
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleTest = async (id: number) => {
+    if (testingRef.current !== null) return;
+    testingRef.current = id;
     setTestingId(id);
     setStatusMsg(null);
     try {
@@ -103,6 +110,7 @@ export function DiscordConfigView({
         text: err instanceof Error ? err.message : "Falló el envío de prueba a Discord.",
       });
     } finally {
+      testingRef.current = null;
       setTestingId(null);
     }
   };

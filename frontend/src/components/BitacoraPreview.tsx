@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -16,7 +16,11 @@ interface BitacoraPreviewProps {
   channels: DiscordChannelConfig[];
   onPublishDiscord: (
     actId: number,
-    options: { discord_channel_config_id?: number | null; bitacora_style?: BitacoraStyle },
+    options: {
+      discord_channel_config_id?: number | null;
+      bitacora_style?: BitacoraStyle;
+      force_resend?: boolean;
+    },
   ) => Promise<void>;
   onStartNew: () => void;
 }
@@ -34,6 +38,7 @@ export function BitacoraPreview({
   const [style, setStyle] = useState<BitacoraStyle>(act.bitacora_style);
   const [copied, setCopied] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const publishingRef = useRef(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
   const handleCopy = async () => {
@@ -47,6 +52,16 @@ export function BitacoraPreview({
   };
 
   const handlePublish = async () => {
+    if (publishingRef.current) return;
+    if (
+      act.discord_published &&
+      !window.confirm(
+        "Esta bitácora ya fue publicada en Discord. ¿Desea reenviarla nuevamente?",
+      )
+    ) {
+      return;
+    }
+    publishingRef.current = true;
     setPublishError(null);
     setPublishing(true);
     try {
@@ -54,12 +69,14 @@ export function BitacoraPreview({
         discord_channel_config_id:
           selectedChannelId === "" ? null : Number(selectedChannelId),
         bitacora_style: style,
+        force_resend: act.discord_published,
       });
     } catch (err) {
       setPublishError(
         err instanceof Error ? err.message : "Error al publicar en Discord.",
       );
     } finally {
+      publishingRef.current = false;
       setPublishing(false);
     }
   };

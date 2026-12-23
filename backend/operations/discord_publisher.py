@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import time
 from contextlib import ExitStack
 from dataclasses import dataclass
 
@@ -26,6 +27,7 @@ class DiscordPublishError(Exception):
 class DiscordPublishResult:
     message_id: str
     channel_config: DiscordChannelConfig | None
+    skipped_duplicate: bool = False
 
 
 def is_valid_discord_webhook_url(url: str) -> bool:
@@ -112,7 +114,13 @@ def _send_webhook(webhook_url: str, content: str, image_paths: list[str]) -> str
         raise DiscordPublishError(f"Error al publicar mediante Webhook de Discord: {exc}") from exc
 
 
-def _send_bot_message(channel_id: str, content: str, image_paths: list[str]) -> str:
+def _send_bot_message(
+    channel_id: str,
+    content: str,
+    image_paths: list[str],
+    *,
+    nonce: str | None = None,
+) -> str:
     token = settings.DISCORD_BOT_TOKEN
     if not token:
         raise DiscordPublishError(
@@ -125,6 +133,9 @@ def _send_bot_message(channel_id: str, content: str, image_paths: list[str]) -> 
     headers = {"Authorization": f"Bot {token}"}
     payload = _build_payload(content)
     payload.pop("username", None)
+    if nonce:
+        payload["nonce"] = str(nonce)[:25]
+        payload["enforce_nonce"] = True
 
     try:
         if image_paths:
@@ -155,68 +166,107 @@ class DiscordPublisher:
     def publish_act(
         act: CriminalAct,
         channel_config: DiscordChannelConfig | None = None,
+        *,
+        force_resend: bool = False,
     ) -> DiscordPublishResult:
-        if not act.bitacora_text:
-            act.bitacora_text = format_formal_bitacora(act)
+        # Atomic DB claim prevents duplicate messages across concurrent requests / workers.
+        claim_filters: dict = {"pk": act.pk, "discord_publishing": False}
+        if not force_resend:
+            claim_filters["discord_published"] = False
 
-        image_paths = [
-            ev.image.path
-            for ev in act.evidence_images.all()
-            if ev.image and getattr(ev.image, "path", None)
-        ]
+        claimed = CriminalAct.objects.filter(**claim_filters).update(
+            discord_publishing=True
+        )
+        if not claimed:
+            act.refresh_from_db()
+            return DiscordPublishResult(
+                message_id=act.discord_message_id,
+                channel_config=act.discord_channel_config,
+                skipped_duplicate=True,
+            )
 
         try:
-            if channel_config is not None:
-                if channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
-                    message_id = _send_bot_message(
-                        channel_config.channel_id,
+            act.refresh_from_db()
+            if not act.bitacora_text:
+                act.bitacora_text = format_formal_bitacora(act)
+
+            image_paths = [
+                ev.image.path
+                for ev in act.evidence_images.all()
+                if ev.image and getattr(ev.image, "path", None)
+            ]
+
+            nonce = (
+                f"aod-act-{act.pk}-{int(time.time() // 30)}"
+                if force_resend
+                else f"aod-act-{act.pk}"
+            )
+
+            try:
+                if channel_config is not None:
+                    if channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
+                        message_id = _send_bot_message(
+                            channel_config.channel_id,
+                            act.bitacora_text,
+                            image_paths,
+                            nonce=nonce,
+                        )
+                    else:
+                        message_id = _send_webhook(
+                            channel_config.webhook_url,
+                            act.bitacora_text,
+                            image_paths,
+                        )
+                elif settings.DISCORD_AOD_WEBHOOK_URL:
+                    message_id = _send_webhook(
+                        settings.DISCORD_AOD_WEBHOOK_URL,
                         act.bitacora_text,
                         image_paths,
+                    )
+                elif settings.DISCORD_BOT_TOKEN and settings.DISCORD_AOD_BITACORA_CHANNEL_ID:
+                    message_id = _send_bot_message(
+                        settings.DISCORD_AOD_BITACORA_CHANNEL_ID,
+                        act.bitacora_text,
+                        image_paths,
+                        nonce=nonce,
                     )
                 else:
-                    message_id = _send_webhook(
-                        channel_config.webhook_url,
-                        act.bitacora_text,
-                        image_paths,
+                    raise DiscordPublishError(
+                        "No hay ningún canal o Webhook de Discord configurado. "
+                        "Configure DISCORD_BOT_TOKEN o un Webhook en la pestaña Discord."
                     )
-            elif settings.DISCORD_AOD_WEBHOOK_URL:
-                message_id = _send_webhook(
-                    settings.DISCORD_AOD_WEBHOOK_URL,
-                    act.bitacora_text,
-                    image_paths,
-                )
-            elif settings.DISCORD_BOT_TOKEN and settings.DISCORD_AOD_BITACORA_CHANNEL_ID:
-                message_id = _send_bot_message(
-                    settings.DISCORD_AOD_BITACORA_CHANNEL_ID,
-                    act.bitacora_text,
-                    image_paths,
-                )
-            else:
-                raise DiscordPublishError(
-                    "No hay ningún canal o Webhook de Discord configurado. "
-                    "Configure DISCORD_BOT_TOKEN o un Webhook en la pestaña Discord."
-                )
-        except DiscordPublishError as exc:
-            act.discord_last_error = str(exc)
-            act.save(update_fields=["discord_last_error"])
-            raise
+            except DiscordPublishError as exc:
+                act.discord_last_error = str(exc)
+                act.discord_publishing = False
+                act.save(update_fields=["discord_last_error", "discord_publishing"])
+                raise
 
-        act.discord_published = True
-        act.discord_published_at = timezone.now()
-        act.discord_channel_config = channel_config
-        act.discord_message_id = message_id
-        act.discord_last_error = ""
-        act.save(
-            update_fields=[
-                "bitacora_text",
-                "discord_published",
-                "discord_published_at",
-                "discord_channel_config",
-                "discord_message_id",
-                "discord_last_error",
-            ]
-        )
-        return DiscordPublishResult(message_id=message_id, channel_config=channel_config)
+            act.discord_published = True
+            act.discord_published_at = timezone.now()
+            act.discord_channel_config = channel_config
+            act.discord_message_id = message_id
+            act.discord_last_error = ""
+            act.discord_publishing = False
+            act.save(
+                update_fields=[
+                    "bitacora_text",
+                    "discord_published",
+                    "discord_published_at",
+                    "discord_channel_config",
+                    "discord_message_id",
+                    "discord_last_error",
+                    "discord_publishing",
+                ]
+            )
+            return DiscordPublishResult(
+                message_id=message_id,
+                channel_config=channel_config,
+                skipped_duplicate=False,
+            )
+        finally:
+            CriminalAct.objects.filter(pk=act.pk, discord_publishing=True).update(
+                discord_publishing=False
+            )
 
     @staticmethod
     def send_test_message(channel_config: DiscordChannelConfig) -> str:
@@ -226,6 +276,12 @@ class DiscordPublisher:
             f"(Servidor `{channel_config.guild_id or 'N/A'}`).\n"
             "La plataforma operativa AOD se encuentra enlazada para la emisión de bitácoras formales."
         )
+        nonce = f"aod-test-{channel_config.pk}-{int(time.time() // 15)}"
         if channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
-            return _send_bot_message(channel_config.channel_id, content, [])
+            return _send_bot_message(
+                channel_config.channel_id,
+                content,
+                [],
+                nonce=nonce,
+            )
         return _send_webhook(channel_config.webhook_url, content, [])

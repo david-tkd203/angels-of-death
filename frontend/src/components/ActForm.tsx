@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   Backpack,
@@ -55,6 +55,7 @@ export function ActForm({
   const [vehicleColor, setVehicleColor] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,6 +128,7 @@ export function ActForm({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
 
     const finalNicknames = [...nicknames];
@@ -157,6 +159,7 @@ export function ActForm({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       await onStart({
@@ -174,6 +177,7 @@ export function ActForm({
         err instanceof Error ? err.message : "No se pudo iniciar el acto delictual.",
       );
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

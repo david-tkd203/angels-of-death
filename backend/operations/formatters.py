@@ -1,6 +1,6 @@
 from django.utils import timezone
 
-from .models import CriminalAct
+from .models import BusinessStory, CriminalAct
 
 SPANISH_MONTHS = {
     1: "enero",
@@ -321,3 +321,40 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         f"**ANGELS OF DEATH — AOD**\n"
         f"*Unidos por la hermandad, fuertes por la lealtad.*"
     )
+
+
+def format_business_story_discord(story: BusinessStory) -> str:
+    occurred = (
+        story.occurred_at.strftime("%d/%m/%Y")
+        if story.occurred_at
+        else format_spanish_date(story.created_at)
+    )
+    trust_icon = {
+        BusinessStory.TrustLevel.CONFIABLE: "🟢",
+        BusinessStory.TrustLevel.NEUTRAL: "🟡",
+        BusinessStory.TrustLevel.PRECAUCION: "🔴",
+    }.get(story.trust_level, "⚪")
+
+    lines = [
+        "📖 **HISTORIA Y NEGOCIOS EN LA CITY | ANGELS OF DEATH (AOD)**",
+        "",
+        f"**Integrante AOD que reporta:** {story.member_nickname}",
+        f"**Fecha:** {occurred}",
+        f"**Persona / Apodo:** {story.contact_name}",
+    ]
+    if story.contact_phone and story.contact_phone.strip():
+        lines.append(f"**Teléfono IC:** {story.contact_phone.strip()}")
+    if story.contact_affiliation and story.contact_affiliation.strip():
+        lines.append(f"**Banda / Facción:** {story.contact_affiliation.strip()}")
+    lines.append(f"**Tipo de negocio:** {story.get_deal_type_display()}")
+    lines.append(f"**Qué vendió / negoció:** {story.items_summary.strip()}")
+    if story.approx_amount and story.approx_amount.strip():
+        lines.append(f"**Monto / valor aproximado:** {story.approx_amount.strip()}")
+    lines.append(f"**Evaluación integridad OD:** {trust_icon} {story.get_trust_level_display()}")
+    lines.append("")
+    lines.append("📝 **RELATO DETALLADO**")
+    lines.append(story.story_text.strip())
+    lines.append("")
+    lines.append("**ANGELS OF DEATH — AOD**")
+    lines.append("*Registro confidencial para resguardar la integridad de la organización.*")
+    return "\n".join(lines)

@@ -11,8 +11,8 @@ from django.utils import timezone
 
 from accounts.services import build_bot_headers, normalize_bot_token
 
-from .formatters import format_formal_bitacora
-from .models import CriminalAct, DiscordChannelConfig
+from .formatters import format_business_story_discord, format_formal_bitacora
+from .models import BusinessStory, CriminalAct, DiscordChannelConfig
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
 WEBHOOK_URL_PATTERN = re.compile(
@@ -287,3 +287,81 @@ class DiscordPublisher:
                 nonce=nonce,
             )
         return _send_webhook(channel_config.webhook_url, content, [])
+
+    @staticmethod
+    def publish_story(
+        story: BusinessStory,
+        *,
+        force_resend: bool = False,
+    ) -> DiscordPublishResult:
+        claim_filters: dict = {"pk": story.pk, "discord_publishing": False}
+        if not force_resend:
+            claim_filters["discord_published"] = False
+
+        claimed = BusinessStory.objects.filter(**claim_filters).update(
+            discord_publishing=True
+        )
+        if not claimed:
+            story.refresh_from_db()
+            return DiscordPublishResult(
+                message_id=story.discord_message_id,
+                channel_config=None,
+                skipped_duplicate=True,
+            )
+
+        try:
+            story.refresh_from_db()
+            channel_id = settings.DISCORD_AOD_HISTORIA_CHANNEL_ID
+            if not channel_id or not is_valid_discord_snowflake(channel_id):
+                raise DiscordPublishError(
+                    "DISCORD_AOD_HISTORIA_CHANNEL_ID no está configurado con un ID de canal válido."
+                )
+
+            content = format_business_story_discord(story)
+            image_paths = [
+                img.image.path
+                for img in story.images.all()
+                if img.image and getattr(img.image, "path", None)
+            ]
+            nonce = (
+                f"aod-story-{story.pk}-{int(time.time() // 30)}"
+                if force_resend
+                else f"aod-story-{story.pk}"
+            )
+
+            try:
+                message_id = _send_bot_message(
+                    channel_id,
+                    content,
+                    image_paths,
+                    nonce=nonce,
+                )
+            except DiscordPublishError as exc:
+                story.discord_last_error = str(exc)
+                story.discord_publishing = False
+                story.save(update_fields=["discord_last_error", "discord_publishing"])
+                raise
+
+            story.discord_published = True
+            story.discord_published_at = timezone.now()
+            story.discord_message_id = message_id
+            story.discord_last_error = ""
+            story.discord_publishing = False
+            story.save(
+                update_fields=[
+                    "discord_published",
+                    "discord_published_at",
+                    "discord_message_id",
+                    "discord_last_error",
+                    "discord_publishing",
+                ]
+            )
+            return DiscordPublishResult(
+                message_id=message_id,
+                channel_config=None,
+                skipped_duplicate=False,
+            )
+        finally:
+            BusinessStory.objects.filter(pk=story.pk, discord_publishing=True).update(
+                discord_publishing=False
+            )

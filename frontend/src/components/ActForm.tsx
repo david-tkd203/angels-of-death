@@ -704,7 +704,7 @@ export function ActForm({
               <strong style={{ color: "var(--text-secondary)" }}>
                 {defaultChannel
                   ? `${defaultChannel.name}${defaultChannel.channel_id ? ` · ${defaultChannel.channel_id}` : ""}`
-                  : "Canal 1491970696446742562"}
+                  : "Canal 1509715831066722544"}
               </strong>
             </div>
           </div>

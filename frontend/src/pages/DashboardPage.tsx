@@ -70,6 +70,9 @@ export function DashboardPage() {
   const [historyNotice, setHistoryNotice] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
+  const [storyNotice, setStoryNotice] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null,
+  );
   const [highlightActId, setHighlightActId] = useState<number | null>(null);
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(user?.display_nickname || "");
@@ -269,7 +272,7 @@ export function DashboardPage() {
         } else {
           setHistoryNotice({
             type: "err",
-            text: `Acto guardado en historial, pero falló el envío a Discord: ${publishErr || finalAct.discord_last_error || "Verifique el bot y el canal 1491970696446742562."}`,
+            text: `Acto guardado en historial, pero falló el envío a Discord: ${publishErr || finalAct.discord_last_error || "Verifique el bot y el canal 1509715831066722544."}`,
           });
         }
       } else {
@@ -366,18 +369,44 @@ export function DashboardPage() {
     }
   };
 
-  const handleCreateStory = async (payload: BusinessStoryPayload, files: File[] = []) => {
+  const handleCreateStory = async (
+    payload: BusinessStoryPayload,
+    files: File[] = [],
+    publishToDiscord = true,
+  ) => {
     setOverlay({
-      title: "Guardando historia y negocio...",
+      title: publishToDiscord
+        ? "Guardando y publicando historia en Discord..."
+        : "Guardando historia y negocio...",
       subtitle:
         files.length > 0
           ? `Subiendo ${files.length} fotografía(s) de respaldo`
           : undefined,
     });
+    setStoryNotice(null);
     try {
       const created = await operationsApi.createStory(payload);
       for (const file of files) {
         await operationsApi.uploadStoryImage(created.id, file);
+      }
+      if (publishToDiscord) {
+        try {
+          const published = await operationsApi.publishStoryDiscord(created.id, false);
+          setStoryNotice({
+            type: "ok",
+            text: `Historia registrada y publicada en Discord (canal 1491970696446742562${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}).`,
+          });
+        } catch (err) {
+          setStoryNotice({
+            type: "err",
+            text: `Historia guardada, pero falló el envío a Discord: ${err instanceof Error ? err.message : "Error de conexión"}. Puedes reintentar desde el botón de envío.`,
+          });
+        }
+      } else {
+        setStoryNotice({
+          type: "ok",
+          text: "Historia registrada correctamente en la plataforma.",
+        });
       }
       await loadAll();
     } finally {
@@ -389,19 +418,69 @@ export function DashboardPage() {
     id: number,
     payload: Partial<BusinessStoryPayload>,
     files: File[] = [],
+    republishToDiscord = false,
   ) => {
     setOverlay({
-      title: "Actualizando registro...",
+      title: republishToDiscord
+        ? "Actualizando y enviando a Discord..."
+        : "Actualizando registro...",
       subtitle:
         files.length > 0
           ? `Subiendo ${files.length} fotografía(s) nueva(s)`
           : undefined,
     });
+    setStoryNotice(null);
     try {
-      await operationsApi.updateStory(id, payload);
+      const updated = await operationsApi.updateStory(id, payload);
       for (const file of files) {
         await operationsApi.uploadStoryImage(id, file);
       }
+      if (republishToDiscord) {
+        try {
+          const published = await operationsApi.publishStoryDiscord(
+            id,
+            updated.discord_published,
+          );
+          setStoryNotice({
+            type: "ok",
+            text: `Historia actualizada y enviada a Discord (canal 1491970696446742562${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}).`,
+          });
+        } catch (err) {
+          setStoryNotice({
+            type: "err",
+            text: `Cambios guardados, pero falló el envío a Discord: ${err instanceof Error ? err.message : "Error de conexión"}.`,
+          });
+        }
+      } else {
+        setStoryNotice({
+          type: "ok",
+          text: "Historia y fotografías actualizadas correctamente.",
+        });
+      }
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handlePublishStoryDiscord = async (storyId: number, forceResend: boolean) => {
+    setOverlay({
+      title: forceResend ? "Reenviando historia a Discord..." : "Publicando historia en Discord...",
+      subtitle: "Enviando relato y fotografías al canal de Historia (1491970696446742562)",
+    });
+    setStoryNotice(null);
+    try {
+      const published = await operationsApi.publishStoryDiscord(storyId, forceResend);
+      setStoryNotice({
+        type: "ok",
+        text: `Historia enviada correctamente a Discord (canal 1491970696446742562${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}).`,
+      });
+      await loadAll();
+    } catch (err) {
+      setStoryNotice({
+        type: "err",
+        text: err instanceof Error ? err.message : "No se pudo publicar la historia en Discord.",
+      });
       await loadAll();
     } finally {
       setOverlay(null);
@@ -623,10 +702,12 @@ export function DashboardPage() {
               <StoryView
                 stories={stories}
                 defaultNickname={user?.display_nickname || ""}
+                externalNotice={storyNotice}
                 onCreateStory={handleCreateStory}
                 onUpdateStory={handleUpdateStory}
                 onDeleteStory={handleDeleteStory}
                 onDeleteStoryImage={handleDeleteStoryImage}
+                onPublishStoryDiscord={handlePublishStoryDiscord}
               />
             )}
 

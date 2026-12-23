@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  AlertTriangle,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Edit3,
   ImagePlus,
   Phone,
   Plus,
+  RotateCw,
   Search,
+  Send,
   Shield,
   Trash2,
   X,
@@ -42,29 +46,46 @@ function trustBadgeClass(level: TrustLevel): string {
 interface StoryViewProps {
   stories: BusinessStory[];
   defaultNickname: string;
-  onCreateStory: (payload: BusinessStoryPayload, files: File[]) => Promise<void>;
+  externalNotice?: { type: "ok" | "err"; text: string } | null;
+  onCreateStory: (
+    payload: BusinessStoryPayload,
+    files: File[],
+    publishToDiscord: boolean,
+  ) => Promise<void>;
   onUpdateStory: (
     id: number,
     payload: Partial<BusinessStoryPayload>,
     files: File[],
+    republishToDiscord: boolean,
   ) => Promise<void>;
   onDeleteStory: (id: number) => Promise<void>;
   onDeleteStoryImage?: (storyId: number, imageId: number) => Promise<void>;
+  onPublishStoryDiscord?: (storyId: number, forceResend: boolean) => Promise<void>;
 }
 
 export function StoryView({
   stories,
   defaultNickname,
+  externalNotice = null,
   onCreateStory,
   onUpdateStory,
   onDeleteStory,
   onDeleteStoryImage,
+  onPublishStoryDiscord,
 }: StoryViewProps) {
   const [search, setSearch] = useState("");
   const [trustFilter, setTrustFilter] = useState<TrustLevel | "">("");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [editingStory, setEditingStory] = useState<BusinessStory | null>(null);
+  const [editingStoryId, setEditingStoryId] = useState<number | null>(null);
+  const [publishingId, setPublishingId] = useState<number | null>(null);
+  const publishingRef = useRef<number | null>(null);
+
+  // Keep editingStory reactive to fresh `stories` prop (e.g. after deleting an existing photo)
+  const editingStory =
+    editingStoryId !== null
+      ? stories.find((s) => s.id === editingStoryId) || null
+      : null;
 
   // Form fields
   const [memberNickname, setMemberNickname] = useState(defaultNickname);
@@ -79,6 +100,7 @@ export function StoryView({
   const [occurredAt, setOccurredAt] = useState(() => new Date().toISOString().slice(0, 10));
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [publishToDiscord, setPublishToDiscord] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +124,7 @@ export function StoryView({
   };
 
   const openCreateModal = () => {
-    setEditingStory(null);
+    setEditingStoryId(null);
     setMemberNickname(defaultNickname);
     setContactName("");
     setContactPhone("");
@@ -114,12 +136,13 @@ export function StoryView({
     setTrustLevel("NEUTRAL");
     setOccurredAt(new Date().toISOString().slice(0, 10));
     setPhotoFiles([]);
+    setPublishToDiscord(true);
     setError(null);
     setShowModal(true);
   };
 
   const openEditModal = (story: BusinessStory) => {
-    setEditingStory(story);
+    setEditingStoryId(story.id);
     setMemberNickname(story.member_nickname);
     setContactName(story.contact_name);
     setContactPhone(story.contact_phone);
@@ -131,8 +154,30 @@ export function StoryView({
     setTrustLevel(story.trust_level);
     setOccurredAt(story.occurred_at || "");
     setPhotoFiles([]);
+    // If not yet published to Discord, default to publishing on save
+    setPublishToDiscord(!story.discord_published);
     setError(null);
     setShowModal(true);
+  };
+
+  const handleRetryPublish = async (story: BusinessStory) => {
+    if (!onPublishStoryDiscord || publishingRef.current !== null) return;
+    if (
+      story.discord_published &&
+      !window.confirm(
+        "Esta historia ya fue enviada a Discord. ¿Desea reenviarla nuevamente al canal de Historia?",
+      )
+    ) {
+      return;
+    }
+    publishingRef.current = story.id;
+    setPublishingId(story.id);
+    try {
+      await onPublishStoryDiscord(story.id, story.discord_published);
+    } finally {
+      publishingRef.current = null;
+      setPublishingId(null);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -170,9 +215,9 @@ export function StoryView({
     setSubmitting(true);
     try {
       if (editingStory) {
-        await onUpdateStory(editingStory.id, payload, photoFiles);
+        await onUpdateStory(editingStory.id, payload, photoFiles, publishToDiscord);
       } else {
-        await onCreateStory(payload, photoFiles);
+        await onCreateStory(payload, photoFiles, publishToDiscord);
       }
       setPhotoFiles([]);
       setShowModal(false);
@@ -200,7 +245,7 @@ export function StoryView({
 
   return (
     <div>
-      {/* Minimalist header */}
+      {/* Header */}
       <div
         className="section-block"
         style={{
@@ -212,12 +257,12 @@ export function StoryView({
         }}
       >
         <div>
-          <div className="section-eyebrow">Inteligencia interna · AOD MC</div>
+          <div className="section-eyebrow">Inteligencia interna · Canal 1491970696446742562</div>
           <h2 className="page-heading">Historia y Negocios en la Ciudad</h2>
           <p className="page-sub" style={{ maxWidth: 680 }}>
             Registro confidencial de Angels of Death MC para resguardar la integridad de la
             organización: con quién se hicieron negocios en la estadía en la city, qué se vendió
-            aproximadamente y datos de contacto.
+            aproximadamente, fotografías de respaldo y datos de contacto.
           </p>
         </div>
 
@@ -227,8 +272,24 @@ export function StoryView({
         </button>
       </div>
 
-      {/* Filters + Search */}
+      {/* Filters + Search + List */}
       <div className="section-block">
+        {externalNotice && (
+          <div
+            className={`alert-banner ${externalNotice.type === "ok" ? "alert-success" : "alert-error"}`}
+            style={{ marginBottom: 14 }}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {externalNotice.type === "ok" ? (
+                <CheckCircle2 size={15} />
+              ) : (
+                <AlertTriangle size={15} />
+              )}
+              {externalNotice.text}
+            </span>
+          </div>
+        )}
+
         <div
           style={{
             display: "flex",
@@ -288,27 +349,33 @@ export function StoryView({
           <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
             {filtered.map((story) => {
               const isOpen = expandedId === story.id;
+              const isBusy = publishingId === story.id;
               return (
                 <div key={story.id} className="list-row">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isOpen ? null : story.id)}
+                  <div
                     style={{
-                      width: "100%",
-                      background: "transparent",
-                      border: "none",
-                      color: "inherit",
                       padding: "16px 6px",
-                      cursor: "pointer",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
                       gap: 14,
-                      textAlign: "left",
                       flexWrap: "wrap",
                     }}
                   >
-                    <div>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isOpen ? null : story.id)}
+                      style={{
+                        flex: 1,
+                        minWidth: 240,
+                        background: "transparent",
+                        border: "none",
+                        color: "inherit",
+                        padding: 0,
+                        cursor: "pointer",
+                        textAlign: "left",
+                      }}
+                    >
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontWeight: 700, fontSize: 15 }}>{story.contact_name}</span>
                         {story.contact_affiliation && (
@@ -339,9 +406,9 @@ export function StoryView({
                         Registrado por {story.member_nickname} ·{" "}
                         {story.occurred_at || formatDateTime(story.created_at)}
                       </div>
-                    </div>
+                    </button>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       {story.images && story.images.length > 0 && (
                         <span className="badge badge-neutral">
                           <Camera size={11} /> {story.images.length}
@@ -350,9 +417,57 @@ export function StoryView({
                       <span className={`badge ${trustBadgeClass(story.trust_level)}`}>
                         {story.trust_level_label}
                       </span>
-                      {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      <span
+                        className={`badge ${story.discord_published ? "badge-emerald" : "badge-amber"}`}
+                      >
+                        {story.discord_published ? "Discord" : "Pendiente"}
+                      </span>
+
+                      {story.can_edit && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => openEditModal(story)}
+                          title="Editar información o agregar fotografías"
+                        >
+                          <Edit3 size={12} />
+                          Editar
+                        </button>
+                      )}
+
+                      {onPublishStoryDiscord && (
+                        <button
+                          type="button"
+                          className="btn btn-discord btn-sm"
+                          disabled={isBusy}
+                          onClick={() => handleRetryPublish(story)}
+                          title="Enviar o reintentar envío al canal de Historia en Discord (1491970696446742562)"
+                        >
+                          {story.discord_published ? (
+                            <RotateCw size={12} />
+                          ) : (
+                            <Send size={12} />
+                          )}
+                          {isBusy
+                            ? "Enviando..."
+                            : story.discord_published
+                              ? "Reenviar"
+                              : story.discord_last_error
+                                ? "Reintentar Discord"
+                                : "Enviar a Discord"}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setExpandedId(isOpen ? null : story.id)}
+                        aria-label={isOpen ? "Contraer detalle" : "Ver detalle"}
+                      >
+                        {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      </button>
                     </div>
-                  </button>
+                  </div>
 
                   {isOpen && (
                     <div
@@ -363,6 +478,12 @@ export function StoryView({
                         gap: 12,
                       }}
                     >
+                      {story.discord_last_error && !story.discord_published && (
+                        <div className="alert-banner alert-error">
+                          <span>Error Discord: {story.discord_last_error}</span>
+                        </div>
+                      )}
+
                       <div
                         className="spec-strip"
                         style={{
@@ -376,7 +497,7 @@ export function StoryView({
                         {story.story_text}
                       </div>
 
-                      {story.images && story.images.length > 0 && (
+                      {story.images && story.images.length > 0 ? (
                         <div className="evidence-grid">
                           {story.images.map((img) => (
                             <div key={img.id} style={{ position: "relative" }}>
@@ -416,18 +537,39 @@ export function StoryView({
                             </div>
                           ))}
                         </div>
+                      ) : (
+                        <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                          Sin fotografías adjuntas. Puedes agregarlas desde el botón <strong>Editar</strong>.
+                        </div>
                       )}
 
-                      {story.can_edit && (
-                        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+                        {story.can_edit && (
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
                             onClick={() => openEditModal(story)}
                           >
                             <Edit3 size={13} />
-                            Editar
+                            Editar / Fotografías
                           </button>
+                        )}
+                        {onPublishStoryDiscord && (
+                          <button
+                            type="button"
+                            className="btn btn-discord btn-sm"
+                            disabled={isBusy}
+                            onClick={() => handleRetryPublish(story)}
+                          >
+                            <RotateCw size={13} />
+                            {isBusy
+                              ? "Enviando..."
+                              : story.discord_published
+                                ? "Reenviar a Discord"
+                                : "Reintentar envío a Discord"}
+                          </button>
+                        )}
+                        {story.can_edit && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
@@ -445,8 +587,8 @@ export function StoryView({
                             <Trash2 size={13} />
                             Eliminar
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -467,9 +609,11 @@ export function StoryView({
           <form onSubmit={handleSubmit} className="modal-panel">
             <div className="modal-head">
               <div>
-                <div className="section-eyebrow">Integridad organizacional · AOD MC</div>
+                <div className="section-eyebrow">
+                  Integridad organizacional · Canal Historia 1491970696446742562
+                </div>
                 <h2 id="story-modal-title" className="card-title">
-                  {editingStory ? "Editar historia / negocio" : "Contar historia y negocio en la city"}
+                  {editingStory ? "Editar historia y fotografías" : "Contar historia y negocio en la city"}
                 </h2>
               </div>
               <button
@@ -614,9 +758,58 @@ export function StoryView({
                 />
               </div>
 
+              {/* Already-uploaded photos when editing */}
+              {editingStory && editingStory.images && editingStory.images.length > 0 && (
+                <div className="field">
+                  <label>
+                    <Camera size={11} /> Fotografías ya adjuntas ({editingStory.images.length})
+                  </label>
+                  <div className="evidence-grid">
+                    {editingStory.images.map((img) => (
+                      <div key={img.id} style={{ position: "relative" }}>
+                        <a
+                          href={img.image_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="evidence-thumb"
+                          style={{ display: "block" }}
+                        >
+                          <img src={img.image_url} alt={img.caption || "Foto adjunta"} />
+                        </a>
+                        {onDeleteStoryImage && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteStoryImage(editingStory.id, img.id)}
+                            aria-label="Eliminar fotografía existente"
+                            style={{
+                              position: "absolute",
+                              top: 4,
+                              right: 4,
+                              background: "rgba(7, 6, 6, 0.85)",
+                              border: "1px solid var(--border-strong)",
+                              borderRadius: 3,
+                              color: "#f8b4b8",
+                              cursor: "pointer",
+                              padding: "2px 4px",
+                              display: "inline-flex",
+                            }}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Upload new photos (1 or more) */}
               <div className="field">
                 <label htmlFor="story-photos">
-                  <ImagePlus size={11} /> Fotografías del negocio / entrega (opcional — puede adjuntar varias)
+                  <ImagePlus size={11} />{" "}
+                  {editingStory
+                    ? "Agregar nuevas fotografías (opcional — puede adjuntar varias)"
+                    : "Fotografías del negocio / entrega (opcional — puede adjuntar varias)"}
                 </label>
                 <input
                   id="story-photos"
@@ -691,18 +884,41 @@ export function StoryView({
               </div>
             </div>
 
-            <div className="modal-foot" style={{ justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowModal(false)}
-                disabled={submitting}
-              >
-                Cancelar
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
-                {submitting ? "Guardando..." : editingStory ? "Guardar cambios" : "Registrar historia"}
-              </button>
+            <div className="modal-foot">
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-primary)", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={publishToDiscord}
+                  onChange={(e) => setPublishToDiscord(e.target.checked)}
+                />
+                <span>
+                  {editingStory
+                    ? "Enviar / reenviar a Discord al guardar"
+                    : "Publicar en canal de Historia de Discord"}{" "}
+                  <span className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
+                    (1491970696446742562)
+                  </span>
+                </span>
+              </label>
+
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setShowModal(false)}
+                  disabled={submitting}
+                >
+                  Cancelar
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  <Send size={14} />
+                  {submitting
+                    ? "Guardando..."
+                    : editingStory
+                      ? "Guardar cambios"
+                      : "Registrar historia"}
+                </button>
+              </div>
             </div>
           </form>
         </div>

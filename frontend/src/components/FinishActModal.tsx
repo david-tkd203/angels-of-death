@@ -457,7 +457,7 @@ export function FinishActModal({
                     disabled={channels.length === 0}
                   >
                     {channels.length === 0 ? (
-                      <option value="">Canal por defecto (1491970696446742562)</option>
+                      <option value="">Canal por defecto (1509715831066722544)</option>
                     ) : (
                       channels.map((ch) => (
                         <option key={ch.id} value={ch.id}>
@@ -496,7 +496,7 @@ export function FinishActModal({
             <span>
               Publicar bitácora automáticamente en Discord{" "}
               <span className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
-                ({defaultChannel?.channel_id || "1491970696446742562"})
+                ({defaultChannel?.channel_id || "1509715831066722544"})
               </span>
             </span>
           </label>

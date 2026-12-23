@@ -225,6 +225,11 @@ class BusinessStory(models.Model):
         default=TrustLevel.NEUTRAL,
     )
     occurred_at = models.DateField(null=True, blank=True)
+    discord_publishing = models.BooleanField(default=False)
+    discord_published = models.BooleanField(default=False)
+    discord_published_at = models.DateTimeField(null=True, blank=True)
+    discord_message_id = models.CharField(max_length=64, blank=True, default="")
+    discord_last_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

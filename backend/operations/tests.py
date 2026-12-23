@@ -257,7 +257,7 @@ class CriminalActWorkflowTests(TestCase):
     @patch("operations.discord_publisher.requests.post")
     @override_settings(
         DISCORD_BOT_TOKEN="bot-secret-token",
-        DISCORD_AOD_BITACORA_CHANNEL_ID="1491970696446742562",
+        DISCORD_AOD_BITACORA_CHANNEL_ID="1509715831066722544",
     )
     def test_retroactive_act_publishes_directly_to_default_bitacora_channel(self, mock_post):
         mock_response = MagicMock()
@@ -282,7 +282,7 @@ class CriminalActWorkflowTests(TestCase):
         self.assertEqual(res.status_code, 201)
         self.assertTrue(res.data["discord_published"])
         self.assertEqual(res.data["discord_message_id"], "777777777777777777")
-        self.assertIn("1491970696446742562", mock_post.call_args.args[0])
+        self.assertIn("1509715831066722544", mock_post.call_args.args[0])
 
     def test_retroactive_act_creation_skips_entorno_and_generates_clean_bitacora(self):
         payload = {
@@ -399,7 +399,7 @@ class DiscordPublishingAndConfigTests(TestCase):
         res = self.client.get(reverse("discord-channel-list"))
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(res.data), 1)
-        self.assertEqual(res.data[0]["channel_id"], "1491970696446742562")
+        self.assertEqual(res.data[0]["channel_id"], "1509715831066722544")
         self.assertEqual(res.data[0]["guild_id"], "1491970695306149898")
         self.assertEqual(res.data[0]["server_type"], DiscordChannelConfig.ServerType.NACION_RP)
         self.assertEqual(res.data[0]["delivery_mode"], DiscordChannelConfig.DeliveryMode.BOT)
@@ -716,3 +716,51 @@ class BusinessStoryTests(TestCase):
         self.client.force_authenticate(user=self.admin_user)
         del_res = self.client.delete(reverse("story-detail", args=[story_id]))
         self.assertEqual(del_res.status_code, 204)
+
+    @patch("operations.discord_publisher.requests.post")
+    @override_settings(
+        DISCORD_BOT_TOKEN="bot-secret-token",
+        DISCORD_AOD_HISTORIA_CHANNEL_ID="1491970696446742562",
+    )
+    def test_publish_and_retry_business_story_to_historia_channel_with_photos(self, mock_post):
+        cache.clear()
+        mock_response = MagicMock()
+        mock_response.content = b'{"id": "888888888888888888"}'
+        mock_response.json.return_value = {"id": "888888888888888888"}
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        self.client.force_authenticate(user=self.member_a)
+        create_res = self.client.post(
+            reverse("story-list"),
+            {
+                "contact_name": "Black",
+                "contact_affiliation": "Legal",
+                "deal_type": "VENTA",
+                "items_summary": "7 pistolas y 6 chalecos limpios",
+                "approx_amount": "15000000",
+                "story_text": "El contacto vende de manera limpia con cara tapada.",
+                "trust_level": "CONFIABLE",
+            },
+            format="json",
+        )
+        story_id = create_res.data["id"]
+
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                self.client.post(
+                    reverse("story-image-upload", args=[story_id]),
+                    {"image": _make_test_image("pistolas.png")},
+                    format="multipart",
+                )
+                pub_res = self.client.post(
+                    reverse("story-publish-discord", args=[story_id]),
+                    {"force_resend": False},
+                    format="json",
+                )
+
+        self.assertEqual(pub_res.status_code, 200)
+        self.assertTrue(pub_res.data["discord_published"])
+        self.assertEqual(pub_res.data["discord_message_id"], "888888888888888888")
+        self.assertIn("1491970696446742562", mock_post.call_args.args[0])
+        self.assertIn("files[0]", mock_post.call_args.kwargs["files"])

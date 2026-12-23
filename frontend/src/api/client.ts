@@ -254,4 +254,9 @@ export const operationsApi = {
     request<void>(`/api/operations/stories/${storyId}/images/${imageId}/`, {
       method: "DELETE",
     }),
+  publishStoryDiscord: (storyId: number, forceResend = false) =>
+    request<BusinessStory>(`/api/operations/stories/${storyId}/publish-discord/`, {
+      method: "POST",
+      body: JSON.stringify({ force_resend: forceResend }),
+    }),
 };

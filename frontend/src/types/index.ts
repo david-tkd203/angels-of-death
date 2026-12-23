@@ -248,6 +248,10 @@ export interface BusinessStory {
   occurred_at: string | null;
   can_edit: boolean;
   images: BusinessStoryImage[];
+  discord_published: boolean;
+  discord_published_at: string | null;
+  discord_message_id: string;
+  discord_last_error: string;
   created_at: string;
   updated_at: string;
 }

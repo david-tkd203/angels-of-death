@@ -802,3 +802,65 @@ class BusinessStoryImageDeleteView(APIView):
             img.image.delete(save=False)
         img.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PublishBusinessStoryDiscordView(APIView):
+    permission_classes = [IsAODMember]
+
+    def post(self, request, story_id: int):
+        story = get_object_or_404(
+            BusinessStory.objects.prefetch_related("images"),
+            pk=story_id,
+        )
+        force_resend = bool(request.data.get("force_resend", False))
+        if force_resend:
+            lock_key = f"discord:story_cooldown:{story.pk}"
+            if not cache.add(lock_key, True, timeout=10):
+                return Response(
+                    {
+                        "detail": (
+                            "Esta historia ya fue enviada hace unos segundos. "
+                            "Espere 10 segundos antes de reenviar."
+                        ),
+                        "story": BusinessStorySerializer(
+                            story, context={"request": request}
+                        ).data,
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+        try:
+            result = DiscordPublisher.publish_story(story, force_resend=force_resend)
+            if not result.skipped_duplicate:
+                record_audit(
+                    action="STORY_DISCORD_PUBLISHED",
+                    summary=f"Historia #{story.pk} ({story.contact_name}) {'reenviada' if force_resend else 'publicada'} en Discord.",
+                    request=request,
+                    target_type="business_story",
+                    target_id=story.pk,
+                    metadata={
+                        "message_id": result.message_id,
+                        "force_resend": force_resend,
+                    },
+                )
+        except DiscordPublishError as exc:
+            record_audit(
+                action="STORY_DISCORD_PUBLISH_FAILED",
+                summary=f"Fallo al publicar historia #{story.pk} en Discord.",
+                request=request,
+                target_type="business_story",
+                target_id=story.pk,
+                metadata={"error": str(exc)[:250]},
+            )
+            return Response(
+                {
+                    "detail": str(exc),
+                    "story": BusinessStorySerializer(
+                        story, context={"request": request}
+                    ).data,
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        story.refresh_from_db()
+        return Response(BusinessStorySerializer(story, context={"request": request}).data)

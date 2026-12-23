@@ -377,6 +377,10 @@ class BusinessStorySerializer(serializers.ModelSerializer):
             "occurred_at",
             "can_edit",
             "images",
+            "discord_published",
+            "discord_published_at",
+            "discord_message_id",
+            "discord_last_error",
             "created_at",
             "updated_at",
         ]
@@ -386,6 +390,10 @@ class BusinessStorySerializer(serializers.ModelSerializer):
             "trust_level_label",
             "can_edit",
             "images",
+            "discord_published",
+            "discord_published_at",
+            "discord_message_id",
+            "discord_last_error",
             "created_at",
             "updated_at",
         ]

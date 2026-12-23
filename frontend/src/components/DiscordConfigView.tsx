@@ -49,7 +49,7 @@ export function DiscordConfigView({
   const [guildId, setGuildId] = useState("1491970695306149898");
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("BOT");
   const [webhookUrl, setWebhookUrl] = useState("");
-  const [channelId, setChannelId] = useState("1491970696446742562");
+  const [channelId, setChannelId] = useState("1509715831066722544");
   const [isDefault, setIsDefault] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -148,6 +148,12 @@ export function DiscordConfigView({
           </span>
           <span>
             La Nación RP OD: <strong>1491970695306149898</strong>
+          </span>
+          <span>
+            Bitácora: <strong>1509715831066722544</strong>
+          </span>
+          <span>
+            Historia: <strong>1491970696446742562</strong>
           </span>
         </div>
       </div>
@@ -408,7 +414,7 @@ export function DiscordConfigView({
                   className="input mono"
                   value={channelId}
                   onChange={(e) => setChannelId(e.target.value)}
-                  placeholder="Ej. 1491970696446742562"
+                  placeholder="Ej. 1509715831066722544"
                   required
                 />
               </div>

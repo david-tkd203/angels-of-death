@@ -18,6 +18,7 @@ from .views import (
     LootItemListCreateView,
     OperationsStatsView,
     PublishActDiscordView,
+    PublishBusinessStoryDiscordView,
     RetroactiveCriminalActCreateView,
     TriggerAlert133View,
 )
@@ -97,5 +98,10 @@ urlpatterns = [
         "stories/<int:story_id>/images/<int:image_id>/",
         BusinessStoryImageDeleteView.as_view(),
         name="story-image-delete",
+    ),
+    path(
+        "stories/<int:story_id>/publish-discord/",
+        PublishBusinessStoryDiscordView.as_view(),
+        name="story-publish-discord",
     ),
 ]

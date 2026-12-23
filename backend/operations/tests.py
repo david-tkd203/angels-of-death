@@ -272,9 +272,12 @@ class CriminalActWorkflowTests(TestCase):
             "participant_count": 2,
             "participant_nicknames": ["Azazel", "Penumbra"],
             "weapon_caliber": "Bajo",
+            "clothing_color": "Negro y rojo",
+            "vehicle_model": "Suburban semiblindada",
+            "vehicle_color": "Rojo",
             "is_successful": True,
             "outcome_reason": CriminalAct.OutcomeReason.GANARON_RINA,
-            "dealer_unit_payout": 1500000,
+            "dealer_unit_payout": 2990900,
             "dealer_quantity": 1,
             "publish_to_discord": True,
         }
@@ -282,6 +285,9 @@ class CriminalActWorkflowTests(TestCase):
         self.assertEqual(res.status_code, 201)
         self.assertTrue(res.data["discord_published"])
         self.assertEqual(res.data["discord_message_id"], "777777777777777777")
+        self.assertEqual(res.data["dirty_money_total"], 2990900)
+        self.assertEqual(res.data["vehicle_model"], "Suburban semiblindada")
+        self.assertIn("Suburban semiblindada", res.data["bitacora_text"])
         self.assertIn("1509715831066722544", mock_post.call_args.args[0])
 
     def test_retroactive_act_creation_skips_entorno_and_generates_clean_bitacora(self):

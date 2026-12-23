@@ -227,6 +227,16 @@ describe("Criminal Act live UI workflow", () => {
       />,
     );
 
+    fireEvent.change(screen.getByLabelText(/Modelo del vehículo/i), {
+      target: { value: "Suburban semiblindada" },
+    });
+    fireEvent.change(screen.getByLabelText(/Color del vehículo/i), {
+      target: { value: "Rojo" },
+    });
+    fireEvent.change(screen.getByLabelText(/Dinero sucio \(unitario\)/i), {
+      target: { value: "2990900" },
+    });
+
     const lootFile = new File(["loot"], "botin.png", { type: "image/png" });
     const teamFile = new File(["team"], "equipo.png", { type: "image/png" });
     fireEvent.change(screen.getByLabelText(/Foto botín/i), {
@@ -242,6 +252,9 @@ describe("Criminal Act live UI workflow", () => {
       expect.objectContaining({
         crime_type: "Tiendas (24/7)",
         participant_nicknames: ["Azazel"],
+        vehicle_model: "Suburban semiblindada",
+        vehicle_color: "Rojo",
+        dirty_money_total: 2990900,
         is_successful: true,
         publish_to_discord: true,
       }),

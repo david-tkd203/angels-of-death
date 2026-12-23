@@ -157,6 +157,10 @@ export interface RetroactiveActPayload {
   participant_count: number;
   participant_nicknames: string[];
   weapon_caliber?: string;
+  clothing_color?: string;
+  rival_clothing_color?: string;
+  vehicle_model?: string;
+  vehicle_color?: string;
   started_at?: string | null;
   duration_minutes?: number | null;
   alert_133_used?: boolean;

@@ -294,6 +294,18 @@ class RetroactiveCriminalActSerializer(serializers.Serializer):
     weapon_caliber = serializers.CharField(
         max_length=80, required=False, allow_blank=True, default=""
     )
+    clothing_color = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
+    rival_clothing_color = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
+    vehicle_model = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
+    vehicle_color = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
     started_at = serializers.DateTimeField(required=False, allow_null=True)
     duration_minutes = serializers.IntegerField(
         min_value=0, max_value=600, required=False, allow_null=True

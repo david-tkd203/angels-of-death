@@ -28,7 +28,7 @@ import type {
   OutcomeReason,
   RetroactiveActPayload,
 } from "../types";
-import { formatCurrency } from "../utils/formatters";
+import { formatCurrency, isGangWarCrime } from "../utils/formatters";
 import type { EvidenceUploadEntry } from "./FinishActModal";
 
 const OUTCOME_REASONS: { value: OutcomeReason; label: string }[] = [
@@ -67,6 +67,10 @@ export function RetroactiveActModal({
   const [crimeType, setCrimeType] = useState("Tiendas (24/7)");
   const [customMode, setCustomMode] = useState(false);
   const [weaponCaliber, setWeaponCaliber] = useState<CaliberTier>("Bajo");
+  const [clothingColor, setClothingColor] = useState("Negro y rojo (oficial AOD)");
+  const [rivalClothingColor, setRivalClothingColor] = useState("");
+  const [vehicleModel, setVehicleModel] = useState("");
+  const [vehicleColor, setVehicleColor] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [startedAtLocal, setStartedAtLocal] = useState(() => toLocalDateTimeInput(new Date()));
   const [durationMinutes, setDurationMinutes] = useState<string>("");
@@ -136,6 +140,11 @@ export function RetroactiveActModal({
   const selectCrime = (name: string) => {
     setCustomMode(false);
     setCrimeType(name);
+    if (isGangWarCrime(name)) {
+      setClothingColor("Rojo");
+    } else if (clothingColor === "Rojo") {
+      setClothingColor("Negro y rojo (oficial AOD)");
+    }
     const est = findEstablishedRobbery(name);
     if (est) {
       setWeaponCaliber(est.defaultCaliber);
@@ -220,6 +229,7 @@ export function RetroactiveActModal({
     const parsedDuration =
       durationMinutes.trim() !== "" ? Math.max(0, Number(durationMinutes) || 0) : null;
 
+    const isGangWar = isGangWarCrime(crimeType);
     submittingRef.current = true;
     setSubmitting(true);
     try {
@@ -230,6 +240,10 @@ export function RetroactiveActModal({
           participant_count: Math.max(participantCount, finalNicknames.length),
           participant_nicknames: finalNicknames,
           weapon_caliber: weaponCaliber,
+          clothing_color: clothingColor.trim(),
+          rival_clothing_color: isGangWar ? rivalClothingColor.trim() : "",
+          vehicle_model: isGangWar ? "" : vehicleModel.trim(),
+          vehicle_color: isGangWar ? "" : vehicleColor.trim(),
           started_at: startedAtIso,
           duration_minutes: parsedDuration,
           alert_133_used: alert133Used,
@@ -256,6 +270,7 @@ export function RetroactiveActModal({
     }
   };
 
+  const isGangWar = isGangWarCrime(crimeType);
   const isKnownPreset =
     !customMode && Boolean(findEstablishedRobbery(crimeType) || findOtherIllegalRole(crimeType));
   const query = nicknameInput.trim().toLowerCase();
@@ -411,6 +426,65 @@ export function RetroactiveActModal({
                 </div>
               </div>
 
+              {/* Vehicle & Clothing (or Gang colors for Guerra de Bandas) */}
+              {isGangWar ? (
+                <div className="grid-2" style={{ gap: 10 }}>
+                  <div className="field">
+                    <label htmlFor="retro-clothing">Vestimenta nuestra banda</label>
+                    <input
+                      id="retro-clothing"
+                      className="input"
+                      value={clothingColor}
+                      onChange={(e) => setClothingColor(e.target.value)}
+                      placeholder="Ej. Rojo"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="retro-rival-clothing">Color de la otra banda</label>
+                    <input
+                      id="retro-rival-clothing"
+                      className="input"
+                      value={rivalClothingColor}
+                      onChange={(e) => setRivalClothingColor(e.target.value)}
+                      placeholder="Ej. Azul, Verde..."
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid-3" style={{ gap: 10 }}>
+                  <div className="field">
+                    <label htmlFor="retro-vehicle-model">Modelo del vehículo</label>
+                    <input
+                      id="retro-vehicle-model"
+                      className="input"
+                      value={vehicleModel}
+                      onChange={(e) => setVehicleModel(e.target.value)}
+                      placeholder="Ej. Suburban, Kamacho"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="retro-vehicle-color">Color del vehículo</label>
+                    <input
+                      id="retro-vehicle-color"
+                      className="input"
+                      value={vehicleColor}
+                      onChange={(e) => setVehicleColor(e.target.value)}
+                      placeholder="Ej. Rojo, Negro mate"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="retro-clothing">Vestimenta</label>
+                    <input
+                      id="retro-clothing"
+                      className="input"
+                      value={clothingColor}
+                      onChange={(e) => setClothingColor(e.target.value)}
+                      placeholder="Ej. Negro y rojo"
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Participants */}
               <div className="field">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -559,7 +633,7 @@ export function RetroactiveActModal({
               </div>
 
               {/* Reason + Police */}
-              <div className="grid-3" style={{ gap: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1.8fr 0.7fr 0.7fr", gap: 10 }}>
                 <div className="field">
                   <label htmlFor="retro-reason">Motivo</label>
                   <select
@@ -621,7 +695,7 @@ export function RetroactiveActModal({
                       id="retro-dealer-unit"
                       type="number"
                       min={0}
-                      step={1000}
+                      step={1}
                       className="input mono"
                       value={dealerUnitPayout}
                       onChange={(e) => setDealerUnitPayout(Math.max(0, Number(e.target.value) || 0))}
@@ -657,8 +731,29 @@ export function RetroactiveActModal({
                       onChange={(e) => setLootPhoto(e.target.files?.[0] || null)}
                     />
                     {lootPreviewUrl && (
-                      <div className="evidence-thumb" style={{ marginTop: 4 }}>
-                        <img src={lootPreviewUrl} alt="Vista previa del botín" />
+                      <div style={{ position: "relative", marginTop: 4 }}>
+                        <div className="evidence-thumb">
+                          <img src={lootPreviewUrl} alt="Vista previa del botín" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setLootPhoto(null)}
+                          aria-label="Quitar foto del botín"
+                          style={{
+                            position: "absolute",
+                            top: 4,
+                            right: 4,
+                            background: "rgba(7, 6, 6, 0.85)",
+                            border: "1px solid var(--border-strong)",
+                            borderRadius: 3,
+                            color: "#f8b4b8",
+                            cursor: "pointer",
+                            padding: "2px 4px",
+                            display: "inline-flex",
+                          }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
                       </div>
                     )}
                   </div>
@@ -675,8 +770,29 @@ export function RetroactiveActModal({
                       onChange={(e) => setTeamPhoto(e.target.files?.[0] || null)}
                     />
                     {teamPreviewUrl && (
-                      <div className="evidence-thumb" style={{ marginTop: 4 }}>
-                        <img src={teamPreviewUrl} alt="Vista previa del equipo" />
+                      <div style={{ position: "relative", marginTop: 4 }}>
+                        <div className="evidence-thumb">
+                          <img src={teamPreviewUrl} alt="Vista previa del equipo" />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTeamPhoto(null)}
+                          aria-label="Quitar foto del equipo"
+                          style={{
+                            position: "absolute",
+                            top: 4,
+                            right: 4,
+                            background: "rgba(7, 6, 6, 0.85)",
+                            border: "1px solid var(--border-strong)",
+                            borderRadius: 3,
+                            color: "#f8b4b8",
+                            cursor: "pointer",
+                            padding: "2px 4px",
+                            display: "inline-flex",
+                          }}
+                        >
+                          <Trash2 size={11} />
+                        </button>
                       </div>
                     )}
                   </div>

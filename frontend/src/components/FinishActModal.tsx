@@ -281,7 +281,7 @@ export function FinishActModal({
                       id="dealer-unit-payout"
                       type="number"
                       min={0}
-                      step={1000}
+                      step={1}
                       className="input mono"
                       value={dealerUnitPayout}
                       onChange={(e) => setDealerUnitPayout(Math.max(0, Number(e.target.value) || 0))}

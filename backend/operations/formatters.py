@@ -78,23 +78,33 @@ def format_police_summary(dip_count: int, pn_count: int) -> str:
     return " y ".join(parts)
 
 
+def _format_clothing_clause(clothing_color: str) -> str:
+    clean = clothing_color.strip()
+    lower = clean.lower()
+    if lower.startswith(("vestimenta", "ropa")):
+        return f"con {clean}"
+    return f"con vestimenta {clean}"
+
+
 def format_entorno(act: CriminalAct) -> str:
     sujetos = "sujeto" if act.participant_count == 1 else "sujetos"
+    clothing_clause = _format_clothing_clause(act.clothing_color)
     caliber_clause = (
         f", portando armamento de calibre {act.weapon_caliber}"
         if act.weapon_caliber and act.weapon_caliber.strip()
         else ""
     )
     return (
-        f"/entorno Se reporta un presunto procedimiento delictual de {act.crime_type} "
-        f"en el CP {act.postal_code}. Se divisan {act.participant_count} {sujetos} con "
-        f"vestimenta de color {act.clothing_color}{caliber_clause}, desplazándose en un vehículo "
+        f"/133 Se reporta un presunto procedimiento delictual de {act.crime_type} "
+        f"en el CP {act.postal_code}. Se divisan {act.participant_count} {sujetos} "
+        f"{clothing_clause}{caliber_clause}, desplazándose en un vehículo "
         f"{act.vehicle_model} de color {act.vehicle_color}."
     )
 
 
 def format_alert_133(act: CriminalAct) -> str:
     sujetos = "el sujeto" if act.participant_count == 1 else f"los {act.participant_count} sujetos"
+    clothing_clause = _format_clothing_clause(act.clothing_color)
     caliber_clause = (
         f" con calibre {act.weapon_caliber}"
         if act.weapon_caliber and act.weapon_caliber.strip()
@@ -103,11 +113,11 @@ def format_alert_133(act: CriminalAct) -> str:
     if "guerra de bandas" in act.crime_type.lower():
         return (
             f"/133 Guerra de Bandas en el CP {act.postal_code}. {sujetos.capitalize()} "
-            f"con vestimenta de color {act.clothing_color}{caliber_clause} descendieron del "
+            f"{clothing_clause}{caliber_clause} descendieron del "
             f"vehículo {act.vehicle_model} ({act.vehicle_color})."
         )
     return (
-        f"/133 Se informa que {sujetos} con vestimenta de color {act.clothing_color}"
+        f"/133 Se informa que {sujetos} {clothing_clause}"
         f"{caliber_clause} descendieron del vehículo {act.vehicle_model} de color "
         f"{act.vehicle_color} en el CP {act.postal_code} y se disponen a abrir fuego "
         f"para abatir a los oficiales presentes."

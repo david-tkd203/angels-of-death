@@ -221,7 +221,7 @@ export function LiveOperationPanel({
               onClick={() => copyText("entorno", act.entorno_text)}
             >
               {copiedKey === "entorno" ? <Check size={13} /> : <Copy size={13} />}
-              {copiedKey === "entorno" ? "Copiado" : "Copiar /entorno"}
+              {copiedKey === "entorno" ? "Copiado" : "Copiar /133 inicial"}
             </button>
           </div>
         </div>

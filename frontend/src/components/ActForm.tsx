@@ -55,7 +55,7 @@ export function ActForm({
     defaultNickname ? [defaultNickname] : [],
   );
   const [nicknameInput, setNicknameInput] = useState("");
-  const [clothingColor, setClothingColor] = useState("Vestimenta oficial AOD (Negro y rojo)");
+  const [clothingColor, setClothingColor] = useState("Negro y rojo (oficial AOD)");
   const [vehicleModel, setVehicleModel] = useState("");
   const [vehicleColor, setVehicleColor] = useState("");
   const [postalCode, setPostalCode] = useState("");
@@ -571,7 +571,7 @@ export function ActForm({
         </div>
 
         <div className="field">
-          <label>Vista previa del entorno</label>
+          <label>Vista previa del entorno (/133)</label>
           <div className="code-box">{previewText}</div>
         </div>
 

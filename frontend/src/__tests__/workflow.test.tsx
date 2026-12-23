@@ -23,7 +23,7 @@ const SAMPLE_ACT: CriminalAct = {
   postal_code: "7050",
   weapon_caliber: "Medio (con bolso)",
   entorno_text:
-    "/entorno Se reporta un presunto procedimiento delictual de Banco Fleeca en el CP 7050.",
+    "/133 Se reporta un presunto procedimiento delictual de Banco Fleeca en el CP 7050.",
   status: "IN_PROGRESS",
   started_at: new Date(Date.now() - 125_000).toISOString(),
   ended_at: null,
@@ -61,7 +61,7 @@ describe("formatters", () => {
     expect(formatCurrency(1994934)).toContain("1.994.934");
   });
 
-  it("builds a formal /entorno preview", () => {
+  it("builds a formal /133 entorno preview", () => {
     const text = buildEntornoPreview({
       crimeType: "24/7",
       participantCount: 3,
@@ -70,7 +70,8 @@ describe("formatters", () => {
       vehicleColor: "Rojo",
       postalCode: "3012",
     });
-    expect(text).toContain("/entorno");
+    expect(text).toContain("/133");
+    expect(text).not.toContain("/entorno");
     expect(text).toContain("24/7");
     expect(text).toContain("CP 3012");
     expect(text).toContain("Kamacho");

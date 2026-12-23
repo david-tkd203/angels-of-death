@@ -38,13 +38,16 @@ export function buildEntornoPreview(params: {
   const sujetos = params.participantCount === 1 ? "sujeto" : "sujetos";
   const crime = params.crimeType.trim() || "[Tipo de delito]";
   const cp = params.postalCode.trim() || "[CP]";
-  const clothing = params.clothingColor.trim() || "[Color de vestimenta]";
+  const clothingRaw = params.clothingColor.trim() || "[Color de vestimenta]";
+  const clothingClause = /^(vestimenta|ropa)\b/i.test(clothingRaw)
+    ? `con ${clothingRaw}`
+    : `con vestimenta ${clothingRaw}`;
   const vehicle = params.vehicleModel.trim() || "[Modelo del vehículo]";
   const vehicleColor = params.vehicleColor.trim() || "[Color del vehículo]";
   const caliber = params.weaponCaliber?.trim()
     ? `, portando armamento de calibre ${params.weaponCaliber.trim()}`
     : "";
-  return `/entorno Se reporta un presunto procedimiento delictual de ${crime} en el CP ${cp}. Se divisan ${params.participantCount} ${sujetos} con vestimenta de color ${clothing}${caliber}, desplazándose en un vehículo ${vehicle} de color ${vehicleColor}.`;
+  return `/133 Se reporta un presunto procedimiento delictual de ${crime} en el CP ${cp}. Se divisan ${params.participantCount} ${sujetos} ${clothingClause}${caliber}, desplazándose en un vehículo ${vehicle} de color ${vehicleColor}.`;
 }
 
 export function formatDateTime(iso: string | null): string {

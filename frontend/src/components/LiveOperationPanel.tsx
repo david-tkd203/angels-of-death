@@ -12,6 +12,7 @@ import {
   Plus,
   Trash2,
   Video,
+  X,
 } from "lucide-react";
 
 import { findEstablishedRobbery } from "../data/robberyRules";
@@ -22,20 +23,24 @@ const QUICK_LOOT = ["Lingotes de oro", "Coca leaf", "Joyas", "Bolsas de dinero"]
 
 interface LiveOperationPanelProps {
   act: CriminalAct;
+  autoCopiedNotice?: boolean;
   onAddLoot: (name: string, quantity: number) => Promise<void>;
   onUpdateLoot: (itemId: number, quantity: number) => Promise<void>;
   onDeleteLoot: (itemId: number) => Promise<void>;
   onToggleAlert133: (used: boolean, text: string) => Promise<void>;
   onOpenFinishModal: () => void;
+  onDiscardAct?: () => Promise<void>;
 }
 
 export function LiveOperationPanel({
   act,
+  autoCopiedNotice = false,
   onAddLoot,
   onUpdateLoot,
   onDeleteLoot,
   onToggleAlert133,
   onOpenFinishModal,
+  onDiscardAct,
 }: LiveOperationPanelProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(() =>
     Math.max(0, Math.floor((Date.now() - Date.parse(act.started_at)) / 1000)),
@@ -108,21 +113,31 @@ export function LiveOperationPanel({
 
   return (
     <div>
-      {/* Minimalist Live Stopwatch Header */}
+      {autoCopiedNotice && (
+        <div className="alert-banner alert-success" style={{ marginBottom: 16 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <CheckCircle2 size={15} />
+            Entorno /133 copiado al portapapeles. Pégalo en el chat del juego (T).
+          </span>
+        </div>
+      )}
+
+      {/* Live Stopwatch Header */}
       <div className="stopwatch-hero">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
             <span className="pulse-dot crimson" />
-            <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", color: "#fca5a5" }}>
+            <span
+              className="mono"
+              style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", color: "#f8b4b8" }}
+            >
               EN CURSO · CP {act.postal_code}
             </span>
             {act.weapon_caliber && (
-              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                · {act.weapon_caliber}
-              </span>
+              <span className="badge badge-amber">Calibre {act.weapon_caliber}</span>
             )}
           </div>
-          <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em" }}>
+          <h2 className="page-heading" style={{ fontSize: 30 }}>
             {act.crime_type}
           </h2>
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
@@ -131,12 +146,30 @@ export function LiveOperationPanel({
           </p>
 
           {robberyRule && (
-            <div style={{ marginTop: 12, display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "var(--text-muted)" }}>
-              <span>Rehenes máx.: <strong style={{ color: "var(--text-primary)" }}>{robberyRule.hostagesLabel}</strong></span>
-              <span>Casco: <strong style={{ color: "var(--text-primary)" }}>{robberyRule.helmetRule}</strong></span>
-              <span>Cateo polis: <strong style={{ color: robberyRule.canLootDownedPolice ? "var(--emerald)" : "#fca5a5" }}>{robberyRule.canLootDownedPolice ? "Sí" : "No"}</strong></span>
+            <div
+              style={{
+                marginTop: 12,
+                display: "flex",
+                gap: 16,
+                flexWrap: "wrap",
+                fontSize: 12,
+                color: "var(--text-muted)",
+              }}
+            >
+              <span>
+                Rehenes máx.: <strong style={{ color: "var(--text-primary)" }}>{robberyRule.hostagesLabel}</strong>
+              </span>
+              <span>
+                Casco: <strong style={{ color: "var(--text-primary)" }}>{robberyRule.helmetRule}</strong>
+              </span>
+              <span>
+                Cateo polis:{" "}
+                <strong style={{ color: robberyRule.canLootDownedPolice ? "var(--emerald)" : "#f8b4b8" }}>
+                  {robberyRule.canLootDownedPolice ? "Sí" : "No"}
+                </strong>
+              </span>
               {past25Min ? (
-                <span style={{ color: "#fca5a5", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span style={{ color: "#f8b4b8", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
                   <AlertTriangle size={12} /> &gt;25m Refuerzos ({robberyRule.reinforcementsAfter25m})
                 </span>
               ) : (
@@ -148,13 +181,14 @@ export function LiveOperationPanel({
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
           <div style={{ textAlign: "right" }}>
             <div
+              className="mono"
               style={{
-                fontSize: 11,
+                fontSize: 10.5,
                 textTransform: "uppercase",
-                letterSpacing: "0.08em",
+                letterSpacing: "0.1em",
                 color: "var(--text-muted)",
                 display: "flex",
                 alignItems: "center",
@@ -163,22 +197,43 @@ export function LiveOperationPanel({
                 marginBottom: 4,
               }}
             >
-              <Clock size={12} /> Duración
+              <Clock size={11} /> Duración
             </div>
             <div className="stopwatch-digits" data-testid="live-stopwatch">
               {formatStopwatch(elapsedSeconds)}
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onOpenFinishModal}
-            style={{ padding: "13px 22px", fontSize: 14 }}
-          >
-            <Flag size={16} />
-            Delito terminado
-          </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onOpenFinishModal}
+              style={{ padding: "12px 22px", fontSize: 13.5 }}
+            >
+              <Flag size={15} />
+              Delito terminado
+            </button>
+            {onDiscardAct && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: "var(--text-muted)", fontSize: 11.5 }}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "¿Cancelar y descartar este procedimiento en curso sin guardarlo en el historial?",
+                    )
+                  ) {
+                    onDiscardAct();
+                  }
+                }}
+              >
+                <X size={12} />
+                Cancelar procedimiento
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -191,10 +246,11 @@ export function LiveOperationPanel({
             justifyContent: "space-between",
             marginBottom: 10,
             gap: 10,
+            flexWrap: "wrap",
           }}
         >
-          <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
-            Entorno inicial y captura rápida
+          <span className="section-eyebrow" style={{ margin: 0 }}>
+            Entorno inicial (/133) y captura rápida
           </span>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button
@@ -229,7 +285,7 @@ export function LiveOperationPanel({
       </div>
 
       {/* Clean 2-column open workspace */}
-      <div className="section-block grid-2" style={{ gap: 32 }}>
+      <div className="section-block grid-2" style={{ gap: 36 }}>
         {/* Left: Artículos */}
         <div>
           <div
@@ -240,10 +296,10 @@ export function LiveOperationPanel({
               marginBottom: 12,
             }}
           >
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+            <h3 className="card-title" style={{ fontSize: 16 }}>
               Artículos del delito
             </h3>
-            <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            <span className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
               {act.loot_items.length} ítems
             </span>
           </div>
@@ -352,15 +408,17 @@ export function LiveOperationPanel({
               marginBottom: 12,
             }}
           >
-            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+            <h3 className="card-title" style={{ fontSize: 16 }}>
               Protocolo paralelo /133
             </h3>
             {act.alert_133_used ? (
               <span className="badge badge-amber">
-                <CheckCircle2 size={12} /> Activado
+                <CheckCircle2 size={11} /> Activado
               </span>
             ) : (
-              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Opcional</span>
+              <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                OPCIONAL
+              </span>
             )}
           </div>
 

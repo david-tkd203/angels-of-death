@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -20,6 +21,8 @@ interface HistoryViewProps {
   stats: OperationsStats | null;
   channels: DiscordChannelConfig[];
   isAdmin: boolean;
+  externalNotice?: { type: "ok" | "err"; text: string } | null;
+  highlightActId?: number | null;
   onPublishDiscord: (
     actId: number,
     channelId?: number | null,
@@ -34,18 +37,26 @@ export function HistoryView({
   stats,
   channels,
   isAdmin,
+  externalNotice = null,
+  highlightActId = null,
   onPublishDiscord,
   onDeleteAct,
   onOpenRetroactiveModal,
 }: HistoryViewProps) {
   const [search, setSearch] = useState("");
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(highlightActId);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const busyRef = useRef<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
+
+  useEffect(() => {
+    if (highlightActId) {
+      setExpandedId(highlightActId);
+    }
+  }, [highlightActId]);
 
   const completedActs = acts.filter((a) => a.status === "COMPLETED");
   const filtered = completedActs.filter((act) => {
@@ -100,23 +111,25 @@ export function HistoryView({
     }
   };
 
+  const activeBanner = feedback || externalNotice;
+
   return (
     <div>
       {stats && (
         <div className="kpi-strip">
           <div className="kpi-item">
             <div className="stat-label">Procedimientos</div>
-            <div className="stat-value mono">{stats.total_completed}</div>
+            <div className="stat-value">{stats.total_completed}</div>
           </div>
           <div className="kpi-item">
             <div className="stat-label">Victorias AOD</div>
-            <div className="stat-value mono" style={{ color: "var(--emerald)" }}>
+            <div className="stat-value" style={{ color: "var(--emerald)" }}>
               {stats.wins}
             </div>
           </div>
           <div className="kpi-item">
             <div className="stat-label">Derrotas</div>
-            <div className="stat-value mono" style={{ color: "var(--crimson)" }}>
+            <div className="stat-value" style={{ color: "var(--crimson)" }}>
               {stats.losses}
             </div>
           </div>
@@ -133,7 +146,7 @@ export function HistoryView({
         <div
           style={{
             display: "flex",
-            alignItems: "center",
+            alignItems: "flex-end",
             justifyContent: "space-between",
             gap: 14,
             flexWrap: "wrap",
@@ -141,12 +154,8 @@ export function HistoryView({
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>
-              Historial de Bitácoras
-            </h2>
-            <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
-              Registro de procedimientos completados de Angels of Death MC.
-            </p>
+            <div className="section-eyebrow">Archivo operativo · AOD MC</div>
+            <h2 className="page-heading">Historial de Bitácoras</h2>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <div style={{ position: "relative", minWidth: 240 }}>
@@ -179,12 +188,19 @@ export function HistoryView({
           </div>
         </div>
 
-        {feedback && (
+        {activeBanner && (
           <div
-            className={`alert-banner ${feedback.type === "ok" ? "alert-success" : "alert-error"}`}
+            className={`alert-banner ${activeBanner.type === "ok" ? "alert-success" : "alert-error"}`}
             style={{ marginBottom: 14 }}
           >
-            {feedback.text}
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {activeBanner.type === "ok" ? (
+                <CheckCircle2 size={15} />
+              ) : (
+                <AlertTriangle size={15} />
+              )}
+              {activeBanner.text}
+            </span>
           </div>
         )}
 
@@ -225,9 +241,11 @@ export function HistoryView({
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 14.5 }}>
                           {act.crime_type}{" "}
-                          <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                            · CP {act.postal_code}
-                          </span>
+                          {act.postal_code && (
+                            <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                              · CP {act.postal_code}
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
                           {formatDateTime(act.started_at)} · {act.participant_nicknames.join(", ")} ·{" "}
@@ -256,6 +274,12 @@ export function HistoryView({
                         gap: 12,
                       }}
                     >
+                      {act.discord_last_error && !act.discord_published && (
+                        <div className="alert-banner alert-error">
+                          <span>Error Discord: {act.discord_last_error}</span>
+                        </div>
+                      )}
+
                       <div className="code-box">{act.bitacora_text}</div>
 
                       {act.evidence_images.length > 0 && (

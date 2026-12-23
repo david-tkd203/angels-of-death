@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AlertTriangle,
   Backpack,
+  Check,
+  Copy,
   Play,
   Plus,
   RefreshCw,
@@ -21,14 +23,6 @@ import {
 import type { DiscordChannelConfig, MemberSummary, StartActPayload } from "../types";
 import { buildEntornoPreview } from "../utils/formatters";
 
-const QUICK_FAVORITES = [
-  "Tiendas (24/7)",
-  "Banco Estado (Fleeca)",
-  "Joyería",
-  "Banco Central",
-  "Extracción de droga",
-];
-
 interface ActFormProps {
   defaultNickname: string;
   initialCrimeType?: string;
@@ -37,7 +31,7 @@ interface ActFormProps {
   membersWarning?: string;
   defaultChannel?: DiscordChannelConfig | null;
   onRefreshMembers?: () => Promise<void>;
-  onStart: (payload: StartActPayload) => Promise<void>;
+  onStart: (payload: StartActPayload, autoCopiedEntorno: boolean) => Promise<void>;
 }
 
 export function ActForm({
@@ -51,6 +45,7 @@ export function ActForm({
   onStart,
 }: ActFormProps) {
   const [crimeType, setCrimeType] = useState(initialCrimeType || "Tiendas (24/7)");
+  const [customMode, setCustomMode] = useState(false);
   const [weaponCaliber, setWeaponCaliber] = useState<CaliberTier>("Bajo");
   const [participantCount, setParticipantCount] = useState(2);
   const [nicknames, setNicknames] = useState<string[]>(
@@ -64,9 +59,11 @@ export function ActForm({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [copiedPreview, setCopiedPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const selectCrimePreset = (name: string) => {
+    setCustomMode(false);
     setCrimeType(name);
     const est = findEstablishedRobbery(name);
     if (est) {
@@ -96,7 +93,7 @@ export function ActForm({
     establishedRule &&
     (effectiveCount < establishedRule.minRobbers ||
       effectiveCount > establishedRule.maxRobbers)
-      ? `Normativa: ${establishedRule.name} permite entre ${establishedRule.minRobbers} y ${establishedRule.maxRobbers} ladrones (actual: ${effectiveCount}).`
+      ? `Normativa: ${establishedRule.name} permite ${establishedRule.minRobbers}–${establishedRule.maxRobbers} ladrones (actual: ${effectiveCount}).`
       : null;
 
   const needsBag =
@@ -106,7 +103,7 @@ export function ActForm({
 
   const caliberWarning =
     establishedRule && caliberRank(weaponCaliber) > establishedRule.maxCaliberRank
-      ? `Normativa: ${establishedRule.name} permite hasta calibre ${establishedRule.maxCaliber} (seleccionaste ${weaponCaliber}).`
+      ? `Normativa: ${establishedRule.name} permite hasta calibre ${establishedRule.maxCaliber} (elegido: ${weaponCaliber}).`
       : null;
 
   const addNickname = (raw: string) => {
@@ -138,6 +135,26 @@ export function ActForm({
     }
   };
 
+  const previewText = buildEntornoPreview({
+    crimeType,
+    participantCount: Math.max(participantCount, nicknames.length || 1),
+    clothingColor,
+    vehicleModel,
+    vehicleColor,
+    postalCode,
+    weaponCaliber,
+  });
+
+  const handleCopyPreview = async () => {
+    try {
+      await navigator.clipboard.writeText(previewText);
+      setCopiedPreview(true);
+      window.setTimeout(() => setCopiedPreview(false), 2000);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingRef.current) return;
@@ -166,24 +183,37 @@ export function ActForm({
       !postalCode.trim()
     ) {
       setError(
-        "Complete vestimenta, modelo y color del vehículo, y código postal (CP).",
+        "Complete código postal (CP), vestimenta, modelo y color del vehículo.",
       );
       return;
+    }
+
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(previewText);
+        copied = true;
+      }
+    } catch {
+      copied = false;
     }
 
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await onStart({
-        crime_type: crimeType.trim(),
-        participant_count: Math.max(participantCount, finalNicknames.length),
-        participant_nicknames: finalNicknames,
-        clothing_color: clothingColor.trim(),
-        vehicle_model: vehicleModel.trim(),
-        vehicle_color: vehicleColor.trim(),
-        postal_code: postalCode.trim(),
-        weapon_caliber: weaponCaliber.trim(),
-      });
+      await onStart(
+        {
+          crime_type: crimeType.trim(),
+          participant_count: Math.max(participantCount, finalNicknames.length),
+          participant_nicknames: finalNicknames,
+          clothing_color: clothingColor.trim(),
+          vehicle_model: vehicleModel.trim(),
+          vehicle_color: vehicleColor.trim(),
+          postal_code: postalCode.trim(),
+          weapon_caliber: weaponCaliber.trim(),
+        },
+        copied,
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "No se pudo iniciar el acto delictual.",
@@ -193,16 +223,6 @@ export function ActForm({
       setSubmitting(false);
     }
   };
-
-  const previewText = buildEntornoPreview({
-    crimeType,
-    participantCount: Math.max(participantCount, nicknames.length || 1),
-    clothingColor,
-    vehicleModel,
-    vehicleColor,
-    postalCode,
-    weaponCaliber,
-  });
 
   const query = nicknameInput.trim().toLowerCase();
   const availableMembers = members.filter((m) => {
@@ -217,422 +237,428 @@ export function ActForm({
     );
   });
 
-  const isKnownPreset = Boolean(establishedRule || otherRule);
+  const isKnownPreset = !customMode && Boolean(establishedRule || otherRule);
 
   return (
     <form onSubmit={handleSubmit}>
-      {/* Minimalist Page Header */}
-      <div
-        className="section-block"
-        style={{
-          display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "space-between",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div>
-          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
-            Nuevo Acto Delictual
-          </h2>
-          <p style={{ margin: "6px 0 0", fontSize: 13.5, color: "var(--text-secondary)" }}>
-            Configure el entorno inicial; al enviarlo se inicia el cronómetro del procedimiento.
-          </p>
-        </div>
-        {defaultChannel && (
-          <span
-            className="mono"
-            style={{
-              fontSize: 12,
-              color: "var(--text-muted)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <Send size={12} color="var(--crimson)" />
-            Destino: <strong style={{ color: "var(--text-secondary)" }}>{defaultChannel.name}</strong>
-          </span>
-        )}
-      </div>
-
       {error && (
-        <div className="alert-banner alert-error" style={{ marginTop: 18 }}>
+        <div className="alert-banner alert-error" style={{ marginBottom: 18 }}>
           {error}
         </div>
       )}
 
-      {/* Section 1: Tipo de delito + Calibre + Normativa */}
-      <div className="section-block" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div className="chip-row">
-          {QUICK_FAVORITES.map((fav) => (
-            <button
-              type="button"
-              key={fav}
-              className={`chip ${crimeType === fav ? "selected" : ""}`}
-              onClick={() => selectCrimePreset(fav)}
-            >
-              {fav}
-            </button>
-          ))}
-        </div>
+      <div className="op-workspace">
+        {/* LEFT COLUMN: Clean, zero-redundancy operational inputs */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+          <div>
+            <div className="section-eyebrow">Despacho táctico · AOD MC</div>
+            <h2 className="page-heading">Nuevo Acto Delictual</h2>
+            <p className="page-sub">
+              Complete los datos esenciales del entorno. Al iniciar, el texto /133 se copia
+              automáticamente al portapapeles y comienza el cronómetro.
+            </p>
+          </div>
 
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="crime-select">Catálogo de delitos</label>
-            <select
-              id="crime-select"
-              className="select"
-              value={isKnownPreset ? crimeType : "__custom__"}
-              onChange={(e) => {
-                if (e.target.value !== "__custom__") {
-                  selectCrimePreset(e.target.value);
+          {/* Crime + CP + Count */}
+          <div className="grid-3">
+            <div className="field" style={{ gridColumn: "span 1" }}>
+              <label htmlFor="crime-select">Tipo de delito</label>
+              <select
+                id="crime-select"
+                className="select"
+                value={isKnownPreset ? crimeType : "__custom__"}
+                onChange={(e) => {
+                  if (e.target.value === "__custom__") {
+                    setCustomMode(true);
+                    setCrimeType("");
+                  } else {
+                    selectCrimePreset(e.target.value);
+                  }
+                }}
+              >
+                <optgroup label="Robos Establecidos">
+                  {ESTABLISHED_ROBBERIES.map((r) => (
+                    <option key={r.name} value={r.name}>
+                      {r.name} ({r.minRobbers}–{r.maxRobbers})
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Otros Delitos y Roles">
+                  {OTHER_ILLEGAL_ROLES.map((r) => (
+                    <option key={r.name} value={r.name}>
+                      {r.name}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value="__custom__">Otro delito (personalizado)...</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="postal-code">Código Postal (CP)</label>
+              <input
+                id="postal-code"
+                className="input mono"
+                value={postalCode}
+                onChange={(e) => setPostalCode(e.target.value)}
+                placeholder="Ej. 7050"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="participant-count">Cantidad de integrantes</label>
+              <input
+                id="participant-count"
+                type="number"
+                min={1}
+                max={50}
+                className="input mono"
+                value={participantCount}
+                onChange={(e) =>
+                  setParticipantCount(Math.max(1, Number(e.target.value) || 1))
                 }
-              }}
-            >
-              <optgroup label="Robos Establecidos">
-                {ESTABLISHED_ROBBERIES.map((r) => (
-                  <option key={r.name} value={r.name}>
-                    {r.name} ({r.minRobbers}–{r.maxRobbers} ladrones)
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Otros Delitos y Roles Ilegales">
-                {OTHER_ILLEGAL_ROLES.map((r) => (
-                  <option key={r.name} value={r.name}>
-                    {r.name}
-                  </option>
-                ))}
-              </optgroup>
-              {!isKnownPreset && <option value="__custom__">Personalizado</option>}
-            </select>
-          </div>
-
-          <div className="field">
-            <label htmlFor="crime-type">Tipo de delito (editable)</label>
-            <input
-              id="crime-type"
-              className="input"
-              value={crimeType}
-              onChange={(e) => setCrimeType(e.target.value)}
-              placeholder="Ej. Banco Estado (Fleeca)"
-              required
-            />
-          </div>
-        </div>
-
-        {/* Prominent Bajo / Medio / Alto Caliber Selector */}
-        <div className="field">
-          <label>Tipo de calibre (obligatorio en /133)</label>
-          <div className="grid-3" role="radiogroup" aria-label="Tipo de calibre">
-            {CALIBER_TIERS.map((tier) => {
-              const selected = weaponCaliber === tier.value;
-              const exceeds =
-                Boolean(establishedRule) &&
-                tier.rank > (establishedRule?.maxCaliberRank ?? 3);
-              return (
-                <button
-                  type="button"
-                  key={tier.value}
-                  role="radio"
-                  aria-checked={selected}
-                  className={`choice-card ${
-                    selected ? (exceeds ? "selected-loss" : "selected-neutral") : ""
-                  }`}
-                  onClick={() => setWeaponCaliber(tier.value)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    padding: "10px 14px",
-                  }}
-                >
-                  <span style={{ fontWeight: 700, fontSize: 13.5 }}>
-                    Calibre {tier.label}
-                  </span>
-                  <span style={{ fontSize: 11.5, opacity: 0.78 }}>{tier.hint}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Sleek single-line normative summary instead of boxed card */}
-        {establishedRule && (
-          <div className="spec-strip">
-            <span>
-              Ladrones: <strong>{establishedRule.minRobbers}–{establishedRule.maxRobbers}</strong>
-            </span>
-            <span>
-              Polis mín.: <strong>{establishedRule.minPolice}</strong>
-            </span>
-            <span>
-              Rehenes: <strong>{establishedRule.hostagesLabel}</strong>
-            </span>
-            <span>
-              Casco: <strong>{establishedRule.helmetRule}</strong>
-            </span>
-            <span>
-              Cateo: <strong>{establishedRule.canLootDownedPolice ? "Sí" : "No"}</strong>
-            </span>
-            <span>
-              Refuerzos &gt;25m: <strong>{establishedRule.reinforcementsAfter25m}</strong>
-            </span>
-            {needsBag && (
-              <span style={{ color: "var(--amber)", display: "inline-flex", alignItems: "center", gap: 5 }}>
-                <Backpack size={13} /> Bolso obligatorio
-              </span>
-            )}
-          </div>
-        )}
-
-        {otherRule && (
-          <div className="spec-strip">
-            <span>
-              <strong>{otherRule.name}</strong> ({otherRule.sectionRef})
-            </span>
-            <span>{otherRule.keyRequirements}</span>
-            <span>
-              Calibre: <strong>{otherRule.maxCaliber}</strong>
-            </span>
-          </div>
-        )}
-
-        {(countWarning || caliberWarning) && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {countWarning && (
-              <div
-                style={{
-                  fontSize: 12.5,
-                  color: "#fca5a5",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <AlertTriangle size={14} />
-                {countWarning}
-              </div>
-            )}
-            {caliberWarning && (
-              <div
-                style={{
-                  fontSize: 12.5,
-                  color: "#fca5a5",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <AlertTriangle size={14} />
-                {caliberWarning}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Section 2: Participantes & Ubicación */}
-      <div className="section-block" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="participant-count">Cantidad de integrantes</label>
-            <input
-              id="participant-count"
-              type="number"
-              min={1}
-              max={50}
-              className="input mono"
-              value={participantCount}
-              onChange={(e) =>
-                setParticipantCount(Math.max(1, Number(e.target.value) || 1))
-              }
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="postal-code">Código Postal (CP) de la ubicación</label>
-            <input
-              id="postal-code"
-              className="input mono"
-              value={postalCode}
-              onChange={(e) => setPostalCode(e.target.value)}
-              placeholder="Ej. 7050"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
-            <label htmlFor="nickname-input">Apodos de los integrantes participantes</label>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                {membersSource === "discord_guild"
-                  ? `${members.length} en Discord AOD`
-                  : `${members.length} registrados`}
-              </span>
-              {onRefreshMembers && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={handleRefresh}
-                  disabled={refreshing}
-                >
-                  <RefreshCw size={12} />
-                  {refreshing ? "Sincronizando..." : "Sincronizar"}
-                </button>
-              )}
+                required
+              />
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              id="nickname-input"
-              className="input"
-              value={nicknameInput}
-              onChange={(e) => setNicknameInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addNickname(nicknameInput);
-                }
-              }}
-              placeholder="Buscar integrante de AOD o escribir apodo y presionar Enter"
-            />
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => addNickname(nicknameInput)}
-            >
-              <Plus size={15} />
-              Agregar
-            </button>
-          </div>
+          {!isKnownPreset && (
+            <div className="field">
+              <label htmlFor="crime-type">Nombre personalizado del delito</label>
+              <input
+                id="crime-type"
+                className="input"
+                value={crimeType}
+                onChange={(e) => setCrimeType(e.target.value)}
+                placeholder="Ej. Interceptación en ruta norte"
+                required
+              />
+            </div>
+          )}
 
-          {nicknames.length > 0 && (
-            <div className="chip-row" style={{ marginTop: 6 }}>
-              {nicknames.map((name) => (
-                <span key={name} className="chip selected" style={{ cursor: "default" }}>
-                  {name}
+          {/* Flat Segmented Caliber Control (no bulky cards) */}
+          <div className="field">
+            <label>Calibre declarado en /133</label>
+            <div className="segmented" role="radiogroup" aria-label="Tipo de calibre">
+              {CALIBER_TIERS.map((tier) => {
+                const selected = weaponCaliber === tier.value;
+                const exceeds =
+                  Boolean(establishedRule) &&
+                  tier.rank > (establishedRule?.maxCaliberRank ?? 3);
+                return (
                   <button
                     type="button"
-                    onClick={() => removeNickname(name)}
-                    aria-label={`Quitar ${name}`}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "inherit",
-                      cursor: "pointer",
-                      padding: 0,
-                      display: "inline-flex",
-                    }}
+                    key={tier.value}
+                    role="radio"
+                    aria-checked={selected}
+                    className={`seg-btn ${
+                      selected ? (exceeds ? "active-loss" : "active-amber") : ""
+                    }`}
+                    onClick={() => setWeaponCaliber(tier.value)}
                   >
-                    <X size={13} />
+                    <span>Calibre {tier.label}</span>
+                    <small>{tier.hint}</small>
                   </button>
-                </span>
-              ))}
+                );
+              })}
             </div>
-          )}
+          </div>
 
-          {availableMembers.length > 0 && (
+          {/* Clothing + Vehicle */}
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="clothing-color">Vestimenta</label>
+              <input
+                id="clothing-color"
+                className="input"
+                value={clothingColor}
+                onChange={(e) => setClothingColor(e.target.value)}
+                placeholder="Ej. Negro y rojo"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="vehicle-model">Modelo del vehículo</label>
+              <input
+                id="vehicle-model"
+                className="input"
+                value={vehicleModel}
+                onChange={(e) => setVehicleModel(e.target.value)}
+                placeholder="Ej. Kamacho, Kuruma"
+                required
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="vehicle-color">Color de la camioneta / vehículo</label>
+              <input
+                id="vehicle-color"
+                className="input"
+                value={vehicleColor}
+                onChange={(e) => setVehicleColor(e.target.value)}
+                placeholder="Ej. Negro mate"
+                required
+              />
+            </div>
+          </div>
+
+          {/* Participants */}
+          <div className="field">
             <div
-              className="chip-row"
               style={{
-                marginTop: 6,
-                maxHeight: 108,
-                overflowY: "auto",
-                paddingTop: 4,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                flexWrap: "wrap",
               }}
             >
-              {availableMembers.map((member) => (
-                <button
-                  type="button"
-                  key={member.discord_id}
-                  className="chip"
-                  onClick={() => addNickname(member.display_nickname)}
-                  title={`@${member.discord_username}`}
-                >
-                  + {member.display_nickname}
-                </button>
-              ))}
+              <label htmlFor="nickname-input">Apodos de los integrantes</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  {membersSource === "discord_guild"
+                    ? `${members.length} en Discord AOD`
+                    : `${members.length} en lista`}
+                </span>
+                {onRefreshMembers && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={handleRefresh}
+                    disabled={refreshing}
+                  >
+                    <RefreshCw size={12} />
+                    {refreshing ? "Sincronizando..." : "Sincronizar"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                id="nickname-input"
+                className="input"
+                value={nicknameInput}
+                onChange={(e) => setNicknameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addNickname(nicknameInput);
+                  }
+                }}
+                placeholder="Buscar miembro AOD o escribir apodo y presionar Enter"
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => addNickname(nicknameInput)}
+              >
+                <Plus size={14} />
+                Agregar
+              </button>
+            </div>
+
+            {nicknames.length > 0 && (
+              <div className="chip-row" style={{ marginTop: 6 }}>
+                {nicknames.map((name) => (
+                  <span key={name} className="chip selected" style={{ cursor: "default" }}>
+                    {name}
+                    <button
+                      type="button"
+                      onClick={() => removeNickname(name)}
+                      aria-label={`Quitar ${name}`}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        color: "inherit",
+                        cursor: "pointer",
+                        padding: 0,
+                        display: "inline-flex",
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {availableMembers.length > 0 && (
+              <div
+                className="chip-row"
+                style={{
+                  marginTop: 4,
+                  maxHeight: 92,
+                  overflowY: "auto",
+                  paddingTop: 2,
+                }}
+              >
+                {availableMembers.map((member) => (
+                  <button
+                    type="button"
+                    key={member.discord_id}
+                    className="chip"
+                    onClick={() => addNickname(member.display_nickname)}
+                    title={`@${member.discord_username}`}
+                  >
+                    + {member.display_nickname}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {membersWarning && (
+              <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 3 }}>
+                {membersWarning}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: Sticky Live /133 Preview + Normativa + Start Action */}
+        <aside className="op-aside">
+          <div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 8,
+              }}
+            >
+              <span className="section-eyebrow" style={{ margin: 0 }}>
+                Vista previa · /133
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleCopyPreview}
+              >
+                {copiedPreview ? <Check size={12} /> : <Copy size={12} />}
+                {copiedPreview ? "Copiado" : "Copiar"}
+              </button>
+            </div>
+            <div className="code-box">{previewText}</div>
+          </div>
+
+          {establishedRule && (
+            <div className="spec-list">
+              <div className="spec-cell">
+                <span>Ladrones</span>
+                <strong className="mono">
+                  {establishedRule.minRobbers}–{establishedRule.maxRobbers}
+                </strong>
+              </div>
+              <div className="spec-cell">
+                <span>Polis mín.</span>
+                <strong className="mono">{establishedRule.minPolice}</strong>
+              </div>
+              <div className="spec-cell">
+                <span>Rehenes máx.</span>
+                <strong>{establishedRule.hostagesLabel}</strong>
+              </div>
+              <div className="spec-cell">
+                <span>Casco</span>
+                <strong>{establishedRule.helmetRule}</strong>
+              </div>
+              <div className="spec-cell">
+                <span>Cateo a polis</span>
+                <strong style={{ color: establishedRule.canLootDownedPolice ? "var(--emerald)" : "#f8b4b8" }}>
+                  {establishedRule.canLootDownedPolice ? "Permitido" : "Prohibido"}
+                </strong>
+              </div>
+              <div className="spec-cell">
+                <span>Refuerzos &gt;25m</span>
+                <strong className="mono">{establishedRule.reinforcementsAfter25m}</strong>
+              </div>
             </div>
           )}
 
-          {membersWarning && (
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
-              {membersWarning}
+          {otherRule && (
+            <div className="spec-strip" style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+              <strong>
+                {otherRule.name} ({otherRule.sectionRef})
+              </strong>
+              <span>{otherRule.keyRequirements}</span>
+              <span>
+                Calibre: <strong>{otherRule.maxCaliber}</strong>
+              </span>
             </div>
           )}
-        </div>
-      </div>
 
-      {/* Section 3: Vestimenta, Vehículo y Entorno */}
-      <div className="section-block" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div className="grid-3">
-          <div className="field">
-            <label htmlFor="clothing-color">Color de vestimenta</label>
-            <input
-              id="clothing-color"
-              className="input"
-              value={clothingColor}
-              onChange={(e) => setClothingColor(e.target.value)}
-              placeholder="Ej. Vestimenta oficial AOD"
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="vehicle-model">Modelo del vehículo</label>
-            <input
-              id="vehicle-model"
-              className="input"
-              value={vehicleModel}
-              onChange={(e) => setVehicleModel(e.target.value)}
-              placeholder="Ej. Kamacho, Kuruma"
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="vehicle-color">Color de la camioneta / vehículo</label>
-            <input
-              id="vehicle-color"
-              className="input"
-              value={vehicleColor}
-              onChange={(e) => setVehicleColor(e.target.value)}
-              placeholder="Ej. Negro mate"
-              required
-            />
-          </div>
-        </div>
+          {needsBag && (
+            <div
+              style={{
+                fontSize: 12,
+                color: "var(--amber)",
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                fontWeight: 600,
+              }}
+            >
+              <Backpack size={14} />
+              Bolso obligatorio para calibre Medio o Alto (#sec-12).
+            </div>
+          )}
 
-        <div className="field">
-          <label>Vista previa del entorno (/133)</label>
-          <div className="code-box">{previewText}</div>
-        </div>
+          {(countWarning || caliberWarning) && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {countWarning && (
+                <div className="alert-banner alert-error" style={{ padding: "8px 11px", fontSize: 12 }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <AlertTriangle size={13} />
+                    {countWarning}
+                  </span>
+                </div>
+              )}
+              {caliberWarning && (
+                <div className="alert-banner alert-error" style={{ padding: "8px 11px", fontSize: 12 }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <AlertTriangle size={13} />
+                    {caliberWarning}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 4 }}>
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={submitting}
-            style={{ padding: "12px 24px", fontSize: 14 }}
-          >
-            <Play size={16} />
-            {submitting
-              ? "Iniciando procedimiento..."
-              : "Enviar entorno e iniciar cronómetro"}
-          </button>
-        </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 4 }}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={submitting}
+              style={{ width: "100%", padding: "12px 18px", fontSize: 13.5 }}
+            >
+              <Play size={15} />
+              {submitting
+                ? "Iniciando procedimiento..."
+                : "Enviar entorno e iniciar cronómetro"}
+            </button>
+
+            <div
+              className="mono"
+              style={{
+                fontSize: 11,
+                color: "var(--text-muted)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+              }}
+            >
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <Send size={11} color="var(--crimson)" />
+                Bitácora:
+              </span>
+              <strong style={{ color: "var(--text-secondary)" }}>
+                {defaultChannel
+                  ? `${defaultChannel.name}${defaultChannel.channel_id ? ` · ${defaultChannel.channel_id}` : ""}`
+                  : "Canal 1491970696446742562"}
+              </strong>
+            </div>
+          </div>
+        </aside>
       </div>
     </form>
   );

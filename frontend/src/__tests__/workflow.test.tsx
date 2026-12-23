@@ -127,6 +127,7 @@ describe("Criminal Act live UI workflow", () => {
         weapon_caliber: "Medio",
         participant_nicknames: ["Azazel", "Penumbra"],
       }),
+      expect.any(Boolean),
     );
   });
 
@@ -168,7 +169,9 @@ describe("Criminal Act live UI workflow", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Escaparon de la persecución/i }));
+    fireEvent.change(screen.getByLabelText(/Motivo de éxito o fracaso/i), {
+      target: { value: "ESCAPARON_PERSECUCION" },
+    });
     fireEvent.change(screen.getByLabelText(/Cuánto entrega el dealer en dinero sucio/i), {
       target: { value: "2550000" },
     });
@@ -209,20 +212,21 @@ describe("Criminal Act live UI workflow", () => {
 
     const lootFile = new File(["loot"], "botin.png", { type: "image/png" });
     const teamFile = new File(["team"], "equipo.png", { type: "image/png" });
-    fireEvent.change(screen.getByLabelText(/Foto del botín obtenido/i), {
+    fireEvent.change(screen.getByLabelText(/Foto botín/i), {
       target: { files: [lootFile] },
     });
-    fireEvent.change(screen.getByLabelText(/Foto del equipo participante/i), {
+    fireEvent.change(screen.getByLabelText(/Foto equipo/i), {
       target: { files: [teamFile] },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Guardar en historial/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Guardar en historial y Discord/i }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
     expect(onConfirm).toHaveBeenCalledWith(
       expect.objectContaining({
         crime_type: "Tiendas (24/7)",
         participant_nicknames: ["Azazel"],
         is_successful: true,
+        publish_to_discord: true,
       }),
       [
         { file: lootFile, caption: "Botín obtenido" },

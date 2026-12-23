@@ -181,10 +181,9 @@ export function StoryView({
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
-            Historia y Negocios en la Ciudad
-          </h2>
-          <p style={{ margin: "6px 0 0", fontSize: 13.5, color: "var(--text-secondary)", maxWidth: 680 }}>
+          <div className="section-eyebrow">Inteligencia interna · AOD MC</div>
+          <h2 className="page-heading">Historia y Negocios en la Ciudad</h2>
+          <p className="page-sub" style={{ maxWidth: 680 }}>
             Registro confidencial de Angels of Death MC para resguardar la integridad de la
             organización: con quién se hicieron negocios en la estadía en la city, qué se vendió
             aproximadamente y datos de contacto.
@@ -387,15 +386,13 @@ export function StoryView({
           aria-modal="true"
           aria-labelledby="story-modal-title"
         >
-          <div className="modal-panel">
-            <div className="card-header">
+          <form onSubmit={handleSubmit} className="modal-panel">
+            <div className="modal-head">
               <div>
+                <div className="section-eyebrow">Integridad organizacional · AOD MC</div>
                 <h2 id="story-modal-title" className="card-title">
                   {editingStory ? "Editar historia / negocio" : "Contar historia y negocio en la city"}
                 </h2>
-                <p className="card-subtitle">
-                  Deje constancia de con quién negoció y qué se movió para cuidar la integridad de la OD.
-                </p>
               </div>
               <button
                 type="button"
@@ -407,13 +404,13 @@ export function StoryView({
               </button>
             </div>
 
-            {error && (
-              <div className="alert-banner alert-error" style={{ marginBottom: 14 }}>
-                {error}
-              </div>
-            )}
+            <div className="modal-body" style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+              {error && (
+                <div className="alert-banner alert-error">
+                  {error}
+                </div>
+              )}
 
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 15 }}>
               <div className="grid-2">
                 <div className="field">
                   <label htmlFor="story-contact">Nombre o apodo de la persona *</label>
@@ -504,24 +501,23 @@ export function StoryView({
                 <label>
                   <Shield size={11} /> Evaluación para la integridad de la OD
                 </label>
-                <div className="grid-3">
+                <div className="segmented">
                   {TRUST_LEVELS.map((t) => (
                     <button
                       type="button"
                       key={t.value}
-                      className={`choice-card ${
+                      className={`seg-btn ${
                         trustLevel === t.value
                           ? t.value === "CONFIABLE"
-                            ? "selected-win"
+                            ? "active-win"
                             : t.value === "PRECAUCION"
-                              ? "selected-loss"
-                              : "selected-neutral"
+                              ? "active-loss"
+                              : "active-amber"
                           : ""
                       }`}
                       onClick={() => setTrustLevel(t.value)}
-                      style={{ textAlign: "center", padding: "9px 10px", fontWeight: 600, fontSize: 13 }}
                     >
-                      {t.label}
+                      <span>{t.label}</span>
                     </button>
                   ))}
                 </div>
@@ -549,22 +545,22 @@ export function StoryView({
                   onChange={(e) => setMemberNickname(e.target.value)}
                 />
               </div>
+            </div>
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setShowModal(false)}
-                  disabled={submitting}
-                >
-                  Cancelar
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={submitting}>
-                  {submitting ? "Guardando..." : editingStory ? "Guardar cambios" : "Registrar historia"}
-                </button>
-              </div>
-            </form>
-          </div>
+            <div className="modal-foot" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowModal(false)}
+                disabled={submitting}
+              >
+                Cancelar
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? "Guardando..." : editingStory ? "Guardar cambios" : "Registrar historia"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

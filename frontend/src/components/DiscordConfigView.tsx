@@ -43,7 +43,7 @@ export function DiscordConfigView({
   const [guildId, setGuildId] = useState("1491970695306149898");
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("BOT");
   const [webhookUrl, setWebhookUrl] = useState("");
-  const [channelId, setChannelId] = useState("1509715831066722544");
+  const [channelId, setChannelId] = useState("1491970696446742562");
   const [isDefault, setIsDefault] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
@@ -290,7 +290,7 @@ export function DiscordConfigView({
                   className="input mono"
                   value={channelId}
                   onChange={(e) => setChannelId(e.target.value)}
-                  placeholder="Ej. 1509715831066722544"
+                  placeholder="Ej. 1491970696446742562"
                   required
                 />
               </div>

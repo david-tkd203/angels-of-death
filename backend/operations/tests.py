@@ -232,6 +232,36 @@ class CriminalActWorkflowTests(TestCase):
         self.assertIn("Azazel, Penumbra y Clona", bitacora)
         self.assertIn("DEATH BEFORE DISHONOR", bitacora)
 
+    @patch("operations.discord_publisher.requests.post")
+    @override_settings(
+        DISCORD_BOT_TOKEN="bot-secret-token",
+        DISCORD_AOD_BITACORA_CHANNEL_ID="1491970696446742562",
+    )
+    def test_retroactive_act_publishes_directly_to_default_bitacora_channel(self, mock_post):
+        mock_response = MagicMock()
+        mock_response.content = b'{"id": "777777777777777777"}'
+        mock_response.json.return_value = {"id": "777777777777777777"}
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        payload = {
+            "crime_type": "Tiendas (24/7)",
+            "postal_code": "3012",
+            "participant_count": 2,
+            "participant_nicknames": ["Azazel", "Penumbra"],
+            "weapon_caliber": "Bajo",
+            "is_successful": True,
+            "outcome_reason": CriminalAct.OutcomeReason.GANARON_RINA,
+            "dealer_unit_payout": 1500000,
+            "dealer_quantity": 1,
+            "publish_to_discord": True,
+        }
+        res = self.client.post(reverse("act-retroactive-create"), payload, format="json")
+        self.assertEqual(res.status_code, 201)
+        self.assertTrue(res.data["discord_published"])
+        self.assertEqual(res.data["discord_message_id"], "777777777777777777")
+        self.assertIn("1491970696446742562", mock_post.call_args.args[0])
+
     def test_retroactive_act_creation_skips_entorno_and_generates_clean_bitacora(self):
         payload = {
             "crime_type": "Extracción de droga",
@@ -347,7 +377,7 @@ class DiscordPublishingAndConfigTests(TestCase):
         res = self.client.get(reverse("discord-channel-list"))
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(res.data), 1)
-        self.assertEqual(res.data[0]["channel_id"], "1509715831066722544")
+        self.assertEqual(res.data[0]["channel_id"], "1491970696446742562")
         self.assertEqual(res.data[0]["guild_id"], "1491970695306149898")
         self.assertEqual(res.data[0]["server_type"], DiscordChannelConfig.ServerType.NACION_RP)
         self.assertEqual(res.data[0]["delivery_mode"], DiscordChannelConfig.DeliveryMode.BOT)

@@ -26,32 +26,12 @@ export interface EvidenceUploadEntry {
   caption: string;
 }
 
-const OUTCOME_REASONS: { value: OutcomeReason; label: string; hint: string }[] = [
-  {
-    value: "GANARON_RINA",
-    label: "Ganaron la riña",
-    hint: "Se impusieron en el enfrentamiento contra las fuerzas policiales.",
-  },
-  {
-    value: "ESCAPARON_PERSECUCION",
-    label: "Escaparon de la persecución",
-    hint: "Lograron evadir exitosamente a los oficiales y resguardar el botín.",
-  },
-  {
-    value: "RESULTARON_ABATIDOS",
-    label: "Resultaron abatidos",
-    hint: "Los integrantes fueron abatidos durante el procedimiento.",
-  },
-  {
-    value: "SIN_PRESENCIA_POLICIAL",
-    label: "Sin presencia policial",
-    hint: "No acudieron fuerzas policiales ante los llamados realizados.",
-  },
-  {
-    value: "OTRO",
-    label: "Otro motivo",
-    hint: "Especificar detalle en las observaciones formales.",
-  },
+const OUTCOME_REASONS: { value: OutcomeReason; label: string }[] = [
+  { value: "GANARON_RINA", label: "Ganaron la riña" },
+  { value: "ESCAPARON_PERSECUCION", label: "Escaparon de la persecución" },
+  { value: "RESULTARON_ABATIDOS", label: "Resultaron abatidos" },
+  { value: "SIN_PRESENCIA_POLICIAL", label: "Sin presencia policial" },
+  { value: "OTRO", label: "Otro motivo" },
 ];
 
 interface FinishActModalProps {
@@ -80,7 +60,7 @@ export function FinishActModal({
   const [dealerQuantity, setDealerQuantity] = useState(1);
   const [outcomeNotes, setOutcomeNotes] = useState("");
   const [bitacoraStyle, setBitacoraStyle] = useState<BitacoraStyle>("OFFICIAL");
-  const [publishToDiscord, setPublishToDiscord] = useState(Boolean(defaultChannel));
+  const [publishToDiscord, setPublishToDiscord] = useState(true);
   const [selectedChannelId, setSelectedChannelId] = useState<number | "">(
     defaultChannel ? defaultChannel.id : "",
   );
@@ -92,6 +72,12 @@ export function FinishActModal({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (selectedChannelId === "" && defaultChannel) {
+      setSelectedChannelId(defaultChannel.id);
+    }
+  }, [defaultChannel, selectedChannelId]);
 
   useEffect(() => {
     if (!lootPhoto || typeof URL.createObjectURL !== "function") {
@@ -175,407 +161,357 @@ export function FinishActModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="finish-modal-title">
-      <div className="modal-panel">
-        <div className="card-header">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="finish-modal-title"
+    >
+      <form onSubmit={handleSubmit} className="modal-panel modal-panel-wide">
+        {/* Sticky Header */}
+        <div className="modal-head">
           <div>
+            <div className="section-eyebrow">Cierre de operación · CP {act.postal_code}</div>
             <h2 id="finish-modal-title" className="card-title">
               Cerrar Procedimiento — {act.crime_type}
             </h2>
-            <p className="card-subtitle">
-              Registre el resultado, el motivo, el pago del dealer y fotografías de respaldo (opcionales).
-            </p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Cerrar modal">
             <X size={18} />
           </button>
         </div>
 
-        {error && (
-          <div className="alert-banner alert-error" style={{ marginBottom: 16 }}>
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          {/* Outcome toggle */}
-          <div className="field">
-            <label>Resultado del delito</label>
-            <div className="grid-2">
-              <button
-                type="button"
-                className={`choice-card ${isSuccessful ? "selected-win" : ""}`}
-                onClick={() => handleSuccessToggle(true)}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
-                  <CheckCircle2 size={17} />
-                  Delito Exitoso (Victoria AOD)
-                </div>
-                <div style={{ fontSize: 12, marginTop: 4, opacity: 0.85 }}>
-                  El procedimiento finalizó con éxito y botín asegurado.
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className={`choice-card ${!isSuccessful ? "selected-loss" : ""}`}
-                onClick={() => handleSuccessToggle(false)}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
-                  <XCircle size={17} />
-                  Delito Fallido (Derrota AOD)
-                </div>
-                <div style={{ fontSize: 12, marginTop: 4, opacity: 0.85 }}>
-                  El procedimiento no pudo concretarse.
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* Outcome reason */}
-          <div className="field">
-            <label>Motivo de éxito o fracaso</label>
-            <div className="grid-2">
-              {OUTCOME_REASONS.map((item) => (
-                <button
-                  type="button"
-                  key={item.value}
-                  className={`choice-card ${
-                    outcomeReason === item.value ? "selected-neutral" : ""
-                  }`}
-                  onClick={() => setOutcomeReason(item.value)}
-                >
-                  <div style={{ fontWeight: 700, fontSize: 13 }}>{item.label}</div>
-                  <div style={{ fontSize: 11, marginTop: 3, opacity: 0.8 }}>{item.hint}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Police presence */}
-          <div className="grid-2">
-            <div className="field">
-              <label htmlFor="police-dip">
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <Shield size={12} /> Oficiales D.I.P. enfrentados
-                </span>
-              </label>
-              <input
-                id="police-dip"
-                type="number"
-                min={0}
-                className="input mono"
-                value={policeDipCount}
-                onChange={(e) => setPoliceDipCount(Math.max(0, Number(e.target.value) || 0))}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="police-pn">
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                  <Shield size={12} /> Oficiales P.N. enfrentados
-                </span>
-              </label>
-              <input
-                id="police-pn"
-                type="number"
-                min={0}
-                className="input mono"
-                value={policePnCount}
-                onChange={(e) => setPolicePnCount(Math.max(0, Number(e.target.value) || 0))}
-              />
-            </div>
-          </div>
-
-          {/* Dealer dirty money */}
-          <div
-            style={{
-              padding: "14px 0",
-              borderTop: "1px solid var(--border-subtle)",
-              borderBottom: "1px solid var(--border-subtle)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 12,
-                gap: 10,
-                flexWrap: "wrap",
-              }}
-            >
-              <span style={{ fontWeight: 600, fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}>
-                <DollarSign size={15} color="var(--emerald)" />
-                Pago del Dealer (Dinero sucio)
-              </span>
-              <span className="badge badge-emerald mono">
-                Total: {formatCurrency(computedTotal)}
-              </span>
-            </div>
-
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="dealer-unit-payout">
-                  ¿Cuánto entrega el dealer en dinero sucio?
-                </label>
-                <input
-                  id="dealer-unit-payout"
-                  type="number"
-                  min={0}
-                  step={1000}
-                  className="input mono"
-                  value={dealerUnitPayout}
-                  onChange={(e) => setDealerUnitPayout(Math.max(0, Number(e.target.value) || 0))}
-                  placeholder="Ej. 1994934"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="dealer-quantity">Cantidad correspondiente</label>
-                <input
-                  id="dealer-quantity"
-                  type="number"
-                  min={0}
-                  className="input mono"
-                  value={dealerQuantity}
-                  onChange={(e) => setDealerQuantity(Math.max(0, Number(e.target.value) || 0))}
-                  placeholder="Ej. 1"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Optional 2 photos on success: Loot + Team */}
-          {isSuccessful ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="grid-2">
-                <div className="field">
-                  <label htmlFor="photo-loot">
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <Camera size={12} color="var(--emerald)" /> 1. Foto del botín obtenido (opcional)
-                    </span>
-                  </label>
-                  <input
-                    id="photo-loot"
-                    type="file"
-                    accept="image/*"
-                    className="input"
-                    onChange={(e) => setLootPhoto(e.target.files?.[0] || null)}
-                  />
-                  {lootPhoto && (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        marginTop: 4,
-                      }}
-                    >
-                      <span style={{ fontSize: 12, color: "var(--emerald)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        ✓ {lootPhoto.name}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ color: "#f87171", padding: "3px 6px" }}
-                        onClick={() => setLootPhoto(null)}
-                        aria-label="Quitar foto del botín"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  )}
-                  {lootPreviewUrl && (
-                    <div className="evidence-thumb" style={{ marginTop: 4 }}>
-                      <img src={lootPreviewUrl} alt="Vista previa del botín obtenido" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="field">
-                  <label htmlFor="photo-team">
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <Users size={12} color="var(--emerald)" /> 2. Foto del equipo participante (opcional)
-                    </span>
-                  </label>
-                  <input
-                    id="photo-team"
-                    type="file"
-                    accept="image/*"
-                    className="input"
-                    onChange={(e) => setTeamPhoto(e.target.files?.[0] || null)}
-                  />
-                  {teamPhoto && (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        marginTop: 4,
-                      }}
-                    >
-                      <span style={{ fontSize: 12, color: "var(--emerald)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        ✓ {teamPhoto.name}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ color: "#f87171", padding: "3px 6px" }}
-                        onClick={() => setTeamPhoto(null)}
-                        aria-label="Quitar foto del equipo"
-                      >
-                        <Trash2 size={12} />
-                      </button>
-                    </div>
-                  )}
-                  {teamPreviewUrl && (
-                    <div className="evidence-thumb" style={{ marginTop: 4 }}>
-                      <img src={teamPreviewUrl} alt="Vista previa del equipo participante" />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="field">
-                <label htmlFor="extra-evidence-files">
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                    <ImagePlus size={12} /> Imágenes adicionales (opcional)
-                  </span>
-                </label>
-                <input
-                  id="extra-evidence-files"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  className="input"
-                  onChange={(e) => handleExtraFiles(e.target.files)}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="field">
-              <label htmlFor="extra-evidence-files">
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <ImagePlus size={13} /> Imágenes de evidencia (opcional)
-                </span>
-              </label>
-              <input
-                id="extra-evidence-files"
-                type="file"
-                accept="image/*"
-                multiple
-                className="input"
-                onChange={(e) => handleExtraFiles(e.target.files)}
-              />
+        {/* Wide 2-Column Body */}
+        <div className="modal-body">
+          {error && (
+            <div className="alert-banner alert-error" style={{ marginBottom: 16 }}>
+              {error}
             </div>
           )}
 
-          {extraFiles.length > 0 && (
-            <div className="chip-row">
-              {extraFiles.map((file, idx) => (
-                <span key={`${file.name}-${idx}`} className="chip">
-                  {file.name}
+          <div className="modal-columns">
+            {/* LEFT: Outcome, Police, Dealer */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="field">
+                <label>Resultado del delito</label>
+                <div className="segmented">
                   <button
                     type="button"
-                    onClick={() =>
-                      setExtraFiles((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "#f87171",
-                      cursor: "pointer",
-                      padding: 0,
-                      display: "inline-flex",
-                    }}
+                    className={`seg-btn ${isSuccessful ? "active-win" : ""}`}
+                    onClick={() => handleSuccessToggle(true)}
+                    style={{ flexDirection: "row", gap: 7, padding: "11px 12px" }}
                   >
-                    <Trash2 size={12} />
+                    <CheckCircle2 size={15} />
+                    <span>Delito Exitoso (Victoria AOD)</span>
                   </button>
-                </span>
-              ))}
-            </div>
-          )}
+                  <button
+                    type="button"
+                    className={`seg-btn ${!isSuccessful ? "active-loss" : ""}`}
+                    onClick={() => handleSuccessToggle(false)}
+                    style={{ flexDirection: "row", gap: 7, padding: "11px 12px" }}
+                  >
+                    <XCircle size={15} />
+                    <span>Delito Fallido (Derrota AOD)</span>
+                  </button>
+                </div>
+              </div>
 
-          {/* Style & Channel */}
-          <div className="grid-2">
-            <div className="field">
-              <label htmlFor="bitacora-style">Formato de bitácora formal</label>
-              <select
-                id="bitacora-style"
-                className="select"
-                value={bitacoraStyle}
-                onChange={(e) => setBitacoraStyle(e.target.value as BitacoraStyle)}
-              >
-                <option value="OFFICIAL">Bitácora Oficial Formal (AOD)</option>
-                <option value="BANNER">Formato Banner ASCII AOD Formal</option>
-              </select>
-            </div>
-
-            <div className="field">
-              <label htmlFor="discord-channel-select">Canal destino de Discord</label>
-              <select
-                id="discord-channel-select"
-                className="select"
-                value={selectedChannelId}
-                onChange={(e) =>
-                  setSelectedChannelId(e.target.value ? Number(e.target.value) : "")
-                }
-                disabled={channels.length === 0}
-              >
-                {channels.length === 0 ? (
-                  <option value="">Sin canales configurados (solo guardar local)</option>
-                ) : (
-                  channels.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.name} ({ch.delivery_mode})
+              <div className="field">
+                <label htmlFor="finish-outcome-reason">Motivo de éxito o fracaso</label>
+                <select
+                  id="finish-outcome-reason"
+                  className="select"
+                  value={outcomeReason}
+                  onChange={(e) => setOutcomeReason(e.target.value as OutcomeReason)}
+                >
+                  {OUTCOME_REASONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
                     </option>
-                  ))
-                )}
-              </select>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="police-dip">
+                    <Shield size={11} /> Oficiales D.I.P. enfrentados
+                  </label>
+                  <input
+                    id="police-dip"
+                    type="number"
+                    min={0}
+                    className="input mono"
+                    value={policeDipCount}
+                    onChange={(e) => setPoliceDipCount(Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="police-pn">
+                    <Shield size={11} /> Oficiales P.N. enfrentados
+                  </label>
+                  <input
+                    id="police-pn"
+                    type="number"
+                    min={0}
+                    className="input mono"
+                    value={policePnCount}
+                    onChange={(e) => setPolicePnCount(Math.max(0, Number(e.target.value) || 0))}
+                  />
+                </div>
+              </div>
+
+              <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-secondary)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <DollarSign size={13} color="var(--amber)" />
+                    Pago del Dealer (Dinero sucio)
+                  </span>
+                  <span className="badge badge-emerald">
+                    Total: {formatCurrency(computedTotal)}
+                  </span>
+                </div>
+
+                <div className="grid-2" style={{ gap: 12 }}>
+                  <div className="field">
+                    <label htmlFor="dealer-unit-payout">
+                      ¿Cuánto entrega el dealer en dinero sucio?
+                    </label>
+                    <input
+                      id="dealer-unit-payout"
+                      type="number"
+                      min={0}
+                      step={1000}
+                      className="input mono"
+                      value={dealerUnitPayout}
+                      onChange={(e) => setDealerUnitPayout(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder="Ej. 1994934"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="dealer-quantity">Cantidad correspondiente</label>
+                    <input
+                      id="dealer-quantity"
+                      type="number"
+                      min={0}
+                      className="input mono"
+                      value={dealerQuantity}
+                      onChange={(e) => setDealerQuantity(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder="Ej. 1"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT: Optional Photos, Bitacora Format, Notes */}
+            <div className="modal-col-divider" style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+              {isSuccessful ? (
+                <>
+                  <div className="grid-2" style={{ gap: 10 }}>
+                    <div className="field">
+                      <label htmlFor="photo-loot">
+                        <Camera size={11} color="var(--emerald)" /> Foto botín (opcional)
+                      </label>
+                      <input
+                        id="photo-loot"
+                        type="file"
+                        accept="image/*"
+                        className="input"
+                        style={{ fontSize: 12, padding: "7px 8px" }}
+                        onChange={(e) => setLootPhoto(e.target.files?.[0] || null)}
+                      />
+                      {lootPhoto && (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                          <span style={{ fontSize: 11.5, color: "var(--emerald)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            ✓ {lootPhoto.name}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ color: "#f87171", padding: "2px 5px" }}
+                            onClick={() => setLootPhoto(null)}
+                            aria-label="Quitar foto del botín"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      )}
+                      {lootPreviewUrl && (
+                        <div className="evidence-thumb" style={{ marginTop: 4 }}>
+                          <img src={lootPreviewUrl} alt="Vista previa del botín obtenido" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="photo-team">
+                        <Users size={11} color="var(--emerald)" /> Foto equipo (opcional)
+                      </label>
+                      <input
+                        id="photo-team"
+                        type="file"
+                        accept="image/*"
+                        className="input"
+                        style={{ fontSize: 12, padding: "7px 8px" }}
+                        onChange={(e) => setTeamPhoto(e.target.files?.[0] || null)}
+                      />
+                      {teamPhoto && (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                          <span style={{ fontSize: 11.5, color: "var(--emerald)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            ✓ {teamPhoto.name}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            style={{ color: "#f87171", padding: "2px 5px" }}
+                            onClick={() => setTeamPhoto(null)}
+                            aria-label="Quitar foto del equipo"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      )}
+                      {teamPreviewUrl && (
+                        <div className="evidence-thumb" style={{ marginTop: 4 }}>
+                          <img src={teamPreviewUrl} alt="Vista previa del equipo participante" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="extra-evidence-files">
+                      <ImagePlus size={11} /> Imágenes adicionales (opcional)
+                    </label>
+                    <input
+                      id="extra-evidence-files"
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="input"
+                      style={{ fontSize: 12, padding: "7px 8px" }}
+                      onChange={(e) => handleExtraFiles(e.target.files)}
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="field">
+                  <label htmlFor="extra-evidence-files">
+                    <ImagePlus size={11} /> Imágenes de evidencia (opcional)
+                  </label>
+                  <input
+                    id="extra-evidence-files"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="input"
+                    style={{ fontSize: 12, padding: "7px 8px" }}
+                    onChange={(e) => handleExtraFiles(e.target.files)}
+                  />
+                </div>
+              )}
+
+              {extraFiles.length > 0 && (
+                <div className="chip-row">
+                  {extraFiles.map((file, idx) => (
+                    <span key={`${file.name}-${idx}`} className="chip">
+                      {file.name}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExtraFiles((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", padding: 0, display: "inline-flex" }}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid-2" style={{ gap: 10 }}>
+                <div className="field">
+                  <label htmlFor="bitacora-style">Formato de bitácora</label>
+                  <select
+                    id="bitacora-style"
+                    className="select"
+                    value={bitacoraStyle}
+                    onChange={(e) => setBitacoraStyle(e.target.value as BitacoraStyle)}
+                  >
+                    <option value="OFFICIAL">Bitácora Oficial (AOD)</option>
+                    <option value="BANNER">Banner ASCII AOD</option>
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="discord-channel-select">Canal Discord</label>
+                  <select
+                    id="discord-channel-select"
+                    className="select"
+                    value={selectedChannelId}
+                    onChange={(e) =>
+                      setSelectedChannelId(e.target.value ? Number(e.target.value) : "")
+                    }
+                    disabled={channels.length === 0}
+                  >
+                    {channels.length === 0 ? (
+                      <option value="">Canal por defecto (1491970696446742562)</option>
+                    ) : (
+                      channels.map((ch) => (
+                        <option key={ch.id} value={ch.id}>
+                          {ch.name} {ch.channel_id ? `(${ch.channel_id})` : `(${ch.delivery_mode})`}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="outcome-notes">Observaciones formales adicionales (opcional)</label>
+                <textarea
+                  id="outcome-notes"
+                  className="textarea"
+                  rows={2}
+                  style={{ minHeight: 62 }}
+                  value={outcomeNotes}
+                  onChange={(e) => setOutcomeNotes(e.target.value)}
+                  placeholder="Ej. Se coordina extracción sin novedades adicionales."
+                />
+              </div>
             </div>
           </div>
+        </div>
 
-          <div className="field">
-            <label htmlFor="outcome-notes">Observaciones formales adicionales (opcional)</label>
-            <textarea
-              id="outcome-notes"
-              className="textarea"
-              value={outcomeNotes}
-              onChange={(e) => setOutcomeNotes(e.target.value)}
-              placeholder="Ej. Se coordina extracción sin novedades adicionales; espera de EMS completada."
-            />
-          </div>
-
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              fontSize: 13,
-              cursor: "pointer",
-              color: "var(--text-primary)",
-            }}
-          >
+        {/* Sticky Footer */}
+        <div className="modal-foot">
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-primary)", cursor: "pointer" }}>
             <input
               type="checkbox"
               checked={publishToDiscord}
               onChange={(e) => setPublishToDiscord(e.target.checked)}
             />
-            Publicar bitácora automáticamente en Discord al confirmar
+            <span>
+              Publicar bitácora automáticamente en Discord{" "}
+              <span className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
+                ({defaultChannel?.channel_id || "1491970696446742562"})
+              </span>
+            </span>
           </label>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
+          <div style={{ display: "flex", gap: 10 }}>
             <button type="button" className="btn btn-secondary" onClick={onClose} disabled={submitting}>
               Cancelar
             </button>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              <Send size={15} />
+              <Send size={14} />
               {submitting ? "Guardando y procesando..." : "Confirmar y generar bitácora"}
             </button>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   );
 }

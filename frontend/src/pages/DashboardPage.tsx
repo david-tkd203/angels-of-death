@@ -56,6 +56,7 @@ export function DashboardPage() {
     undefined,
   );
   const [activeAct, setActiveAct] = useState<CriminalAct | null>(null);
+  const [autoCopiedEntorno, setAutoCopiedEntorno] = useState(false);
   const [lastCompletedAct, setLastCompletedAct] = useState<CriminalAct | null>(null);
   const [acts, setActs] = useState<CriminalAct[]>([]);
   const [stats, setStats] = useState<OperationsStats | null>(null);
@@ -66,6 +67,10 @@ export function DashboardPage() {
   const [membersWarning, setMembersWarning] = useState("");
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [showRetroactiveModal, setShowRetroactiveModal] = useState(false);
+  const [historyNotice, setHistoryNotice] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null,
+  );
+  const [highlightActId, setHighlightActId] = useState<number | null>(null);
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(user?.display_nickname || "");
   const [loadingData, setLoadingData] = useState(true);
@@ -117,15 +122,29 @@ export function DashboardPage() {
     setNickDraft(user?.display_nickname || "");
   }, [user?.display_nickname]);
 
-  const handleStartAct = async (payload: StartActPayload) => {
+  const handleStartAct = async (payload: StartActPayload, copied: boolean) => {
     setOverlay({
       title: "Iniciando procedimiento...",
-      subtitle: "Generando entorno oficial y activando cronómetro",
+      subtitle: "Generando entorno /133 y activando cronómetro",
     });
     try {
       const created = await operationsApi.startAct(payload);
       setActiveAct(created);
+      setAutoCopiedEntorno(copied);
       setLastCompletedAct(null);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleDiscardActiveAct = async () => {
+    if (!activeAct) return;
+    setOverlay({ title: "Descartando procedimiento en curso..." });
+    try {
+      await operationsApi.deleteAct(activeAct.id);
+      setActiveAct(null);
+      setAutoCopiedEntorno(false);
       await loadAll();
     } finally {
       setOverlay(null);
@@ -190,6 +209,7 @@ export function DashboardPage() {
       const finished = await operationsApi.finishAct(activeAct.id, payload);
       setShowFinishModal(false);
       setActiveAct(null);
+      setAutoCopiedEntorno(false);
       setLastCompletedAct(finished);
       await loadAll();
     } finally {
@@ -203,30 +223,62 @@ export function DashboardPage() {
   ) => {
     setOverlay({
       title: payload.publish_to_discord
-        ? "Registrando y publicando bitácora..."
+        ? "Guardando y publicando en Discord..."
         : "Guardando acto en historial...",
       subtitle:
         evidences.length > 0
-          ? `Subiendo ${evidences.length} foto(s) y generando bitácora formal`
-          : "Registrando procedimiento posterior en Angels of Death MC",
+          ? `Subiendo ${evidences.length} foto(s) y enviando bitácora a Discord`
+          : "Registrando procedimiento y generando bitácora oficial AOD",
     });
     try {
       const shouldPublish = payload.publish_to_discord;
-      const created = await operationsApi.createRetroactiveAct({
+      let finalAct = await operationsApi.createRetroactiveAct({
         ...payload,
         publish_to_discord: shouldPublish && evidences.length === 0,
       });
+
       for (const entry of evidences) {
-        await operationsApi.uploadEvidence(created.id, entry.file, entry.caption);
+        await operationsApi.uploadEvidence(finalAct.id, entry.file, entry.caption);
       }
+
+      let publishErr: string | null = null;
       if (shouldPublish && evidences.length > 0) {
-        await operationsApi.publishDiscord(created.id, {
-          discord_channel_config_id: payload.discord_channel_config_id,
-          bitacora_style: payload.bitacora_style,
-          force_resend: false,
+        try {
+          finalAct = await operationsApi.publishDiscord(finalAct.id, {
+            discord_channel_config_id: payload.discord_channel_config_id,
+            bitacora_style: payload.bitacora_style,
+            force_resend: false,
+          });
+        } catch (err) {
+          publishErr =
+            err instanceof Error
+              ? err.message
+              : "No se pudo publicar en Discord.";
+        }
+      }
+
+      setShowRetroactiveModal(false);
+      setHighlightActId(finalAct.id);
+
+      if (shouldPublish) {
+        if (finalAct.discord_published) {
+          setHistoryNotice({
+            type: "ok",
+            text: `Acto registrado en historial y publicado en la bitácora de Discord${finalAct.discord_message_id ? ` (ID ${finalAct.discord_message_id})` : ""}.`,
+          });
+        } else {
+          setHistoryNotice({
+            type: "err",
+            text: `Acto guardado en historial, pero falló el envío a Discord: ${publishErr || finalAct.discord_last_error || "Verifique el bot y el canal 1491970696446742562."}`,
+          });
+        }
+      } else {
+        setHistoryNotice({
+          type: "ok",
+          text: "Acto delictual registrado correctamente en el historial.",
         });
       }
-      setShowRetroactiveModal(false);
+
       await loadAll();
     } finally {
       setOverlay(null);
@@ -347,6 +399,8 @@ export function DashboardPage() {
     }
   };
 
+  const currentOpStep = activeAct ? 2 : lastCompletedAct ? 3 : 1;
+
   return (
     <div className="app-shell">
       <LoadingModal
@@ -466,14 +520,31 @@ export function DashboardPage() {
           <>
             {tab === "operation" && (
               <>
+                <div className="step-ribbon" aria-label="Etapas del procedimiento">
+                  <div className={`step-item ${currentOpStep === 1 ? "active" : "done"}`}>
+                    <span className="step-num">01</span>
+                    <span>Entorno /133</span>
+                  </div>
+                  <div className={`step-item ${currentOpStep === 2 ? "active" : currentOpStep > 2 ? "done" : ""}`}>
+                    <span className="step-num">02</span>
+                    <span>En curso · Botín y /133</span>
+                  </div>
+                  <div className={`step-item ${currentOpStep === 3 ? "active" : ""}`}>
+                    <span className="step-num">03</span>
+                    <span>Bitácora y Discord</span>
+                  </div>
+                </div>
+
                 {activeAct ? (
                   <LiveOperationPanel
                     act={activeAct}
+                    autoCopiedNotice={autoCopiedEntorno}
                     onAddLoot={handleAddLoot}
                     onUpdateLoot={handleUpdateLoot}
                     onDeleteLoot={handleDeleteLoot}
                     onToggleAlert133={handleToggleAlert133}
                     onOpenFinishModal={() => setShowFinishModal(true)}
+                    onDiscardAct={handleDiscardActiveAct}
                   />
                 ) : lastCompletedAct ? (
                   <BitacoraPreview
@@ -503,6 +574,8 @@ export function DashboardPage() {
                 stats={stats}
                 channels={channels}
                 isAdmin={Boolean(user?.is_aod_admin)}
+                externalNotice={historyNotice}
+                highlightActId={highlightActId}
                 onPublishDiscord={(actId, channelId, forceResend) =>
                   handlePublishDiscord(actId, {
                     discord_channel_config_id: channelId,
@@ -510,7 +583,10 @@ export function DashboardPage() {
                   })
                 }
                 onDeleteAct={handleDeleteAct}
-                onOpenRetroactiveModal={() => setShowRetroactiveModal(true)}
+                onOpenRetroactiveModal={() => {
+                  setHistoryNotice(null);
+                  setShowRetroactiveModal(true);
+                }}
               />
             )}
 

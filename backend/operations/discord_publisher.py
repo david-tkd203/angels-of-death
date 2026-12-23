@@ -122,6 +122,7 @@ def _send_bot_message(
     image_paths: list[str],
     *,
     nonce: str | None = None,
+    thread_title: str | None = None,
 ) -> str:
     token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
     if not token:
@@ -139,7 +140,7 @@ def _send_bot_message(
         payload["nonce"] = str(nonce)[:25]
         payload["enforce_nonce"] = True
 
-    try:
+    def _post_to(target_url: str, body_payload: dict) -> requests.Response:
         if image_paths:
             with ExitStack() as stack:
                 files = {}
@@ -147,15 +148,17 @@ def _send_bot_message(
                     if os.path.isfile(path):
                         handle = stack.enter_context(open(path, "rb"))
                         files[f"files[{index}]"] = (os.path.basename(path), handle)
-                response = requests.post(
-                    url,
+                return requests.post(
+                    target_url,
                     headers=headers,
-                    data={"payload_json": json.dumps(payload)},
+                    data={"payload_json": json.dumps(body_payload)},
                     files=files,
                     timeout=15,
                 )
-        else:
-            response = requests.post(url, headers=headers, json=payload, timeout=15)
+        return requests.post(target_url, headers=headers, json=body_payload, timeout=15)
+
+    try:
+        response = _post_to(url, payload)
         if not response.ok:
             err_code = None
             err_msg = ""
@@ -166,16 +169,28 @@ def _send_bot_message(
                     err_msg = str(err_data.get("message") or "")
             except ValueError:
                 pass
+
+            # Auto-handle Discord Forum channels (type 15 -> code 220001): create a forum post thread instead
+            if err_code == 220001:
+                forum_payload = {
+                    "name": (thread_title or "Registro AOD")[:100],
+                    "message": {k: v for k, v in payload.items() if k not in ("nonce", "enforce_nonce")},
+                }
+                forum_resp = _post_to(f"{DISCORD_API_BASE}/channels/{channel_id}/threads", forum_payload)
+                if forum_resp.ok:
+                    fdata = forum_resp.json() if forum_resp.content else {}
+                    return str(fdata.get("id", ""))
+
             if response.status_code == 403:
                 if err_code == 50001:
                     raise DiscordPublishError(
                         f"Discord rechazó el envío al canal {channel_id} (HTTP 403 · código 50001: Missing Access). "
-                        "El Bot no está dentro de ese servidor o el canal es privado y el rol del Bot no tiene permiso «Ver canal»."
+                        "El Bot no tiene acceso a este canal: si es un canal privado, debe agregar el rol/usuario del Bot con permiso «Ver canal», «Enviar mensajes» y «Adjuntar archivos» en la configuración de ese canal."
                     )
                 if err_code == 50013:
                     raise DiscordPublishError(
                         f"Discord rechazó el envío al canal {channel_id} (HTTP 403 · código 50013: Missing Permissions). "
-                        "Otorgue al Bot los permisos «Enviar mensajes» y «Adjuntar archivos» en ese canal."
+                        "En los permisos del canal/hilo falta otorgar al Bot «Enviar mensajes», «Enviar mensajes en hilos» o «Adjuntar archivos»."
                     )
             detail = f"{response.status_code} ({err_code}: {err_msg})" if err_msg else f"HTTP {response.status_code}"
             raise DiscordPublishError(
@@ -361,6 +376,7 @@ class DiscordPublisher:
                         content,
                         image_paths,
                         nonce=nonce,
+                        thread_title=f"Historia AOD — {story.contact_name} ({story.get_deal_type_display()})",
                     )
                 else:
                     raise DiscordPublishError(

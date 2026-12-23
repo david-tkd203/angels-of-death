@@ -347,7 +347,11 @@ class DiscordAuthTests(TestCase):
             {"nick": "Azazel", "user": {"id": "10", "username": "azazel"}},
             {"nick": "Penumbra", "user": {"id": "11", "username": "penumbra"}},
         ]
-        mock_get.side_effect = [me_resp, guilds_resp, members_resp]
+        ch1_resp = MagicMock(ok=True, status_code=200, content=b'{"name":"bitacora","type":0,"guild_id":"1491970695306149898"}')
+        ch1_resp.json.return_value = {"name": "bitacora", "type": 0, "guild_id": "1491970695306149898"}
+        ch2_resp = MagicMock(ok=True, status_code=200, content=b'{"name":"historia","type":0,"guild_id":"1491970695306149898"}')
+        ch2_resp.json.return_value = {"name": "historia", "type": 0, "guild_id": "1491970695306149898"}
+        mock_get.side_effect = [me_resp, guilds_resp, members_resp, ch1_resp, ch2_resp]
 
         res = self.client.get(reverse("discord-bot-status"))
         self.assertEqual(res.status_code, 200)

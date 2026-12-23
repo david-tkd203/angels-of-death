@@ -223,6 +223,25 @@ export function DiscordConfigView({
                 </div>
               )}
 
+              {botStatus.channels_check && botStatus.channels_check.length > 0 && (
+                <div className="spec-strip" style={{ flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+                  {botStatus.channels_check.map((ch) => (
+                    <span key={ch.channel_id} className="mono" style={{ fontSize: 12 }}>
+                      {ch.label} ({ch.channel_id}):{" "}
+                      {ch.accessible ? (
+                        <strong style={{ color: "var(--emerald)" }}>
+                          OK · #{ch.name} [{ch.type_name}]
+                        </strong>
+                      ) : (
+                        <strong style={{ color: "#f8b4b8" }}>
+                          BLOQUEADO · {ch.error}
+                        </strong>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {botStatus.error && (
                 <div className="alert-banner alert-error">
                   <span style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>

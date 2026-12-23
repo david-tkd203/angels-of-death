@@ -44,6 +44,15 @@ export interface DiscordBotStatus {
   members_intent_ok: boolean;
   members_count: number;
   sample_members: string[];
+  channels_check?: {
+    label: string;
+    channel_id: string;
+    accessible: boolean;
+    name: string;
+    type_name: string;
+    guild_id: string;
+    error: string;
+  }[];
   error: string;
 }
 

@@ -402,4 +402,54 @@ class DiscordGuildService:
         except DiscordGuildError as exc:
             result["error"] = str(exc)
 
+        # Step 4: Inspect Bitácora and Historia channels
+        channel_type_names = {
+            0: "Texto",
+            2: "Voz",
+            4: "Categoría",
+            5: "Anuncios",
+            11: "Hilo público",
+            12: "Hilo privado",
+            15: "Foro",
+        }
+        channels_check: list[dict[str, Any]] = []
+        for label, ch_id in [
+            ("Bitácora", settings.DISCORD_AOD_BITACORA_CHANNEL_ID),
+            ("Historia", settings.DISCORD_AOD_HISTORIA_CHANNEL_ID),
+        ]:
+            if not ch_id:
+                continue
+            entry: dict[str, Any] = {
+                "label": label,
+                "channel_id": ch_id,
+                "accessible": False,
+                "name": "",
+                "type_name": "",
+                "guild_id": "",
+                "error": "",
+            }
+            try:
+                ch_resp = requests.get(
+                    f"{DISCORD_API_BASE}/channels/{ch_id}",
+                    headers=headers,
+                    timeout=8,
+                )
+                if ch_resp.ok:
+                    ch_data = ch_resp.json() if ch_resp.content else {}
+                    ch_type = ch_data.get("type")
+                    entry["accessible"] = True
+                    entry["name"] = str(ch_data.get("name") or "")
+                    entry["type_name"] = channel_type_names.get(ch_type, f"Tipo {ch_type}")
+                    entry["guild_id"] = str(ch_data.get("guild_id") or "")
+                else:
+                    code, msg = _extract_discord_error(ch_resp)
+                    entry["error"] = (
+                        f"HTTP {ch_resp.status_code}"
+                        f"{f' (código {code})' if code else ''}: {msg or 'Sin acceso'}"
+                    )
+            except requests.RequestException as exc:
+                entry["error"] = str(exc)
+            channels_check.append(entry)
+
+        result["channels_check"] = channels_check
         return result

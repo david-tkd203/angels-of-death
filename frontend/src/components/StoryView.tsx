@@ -1,8 +1,10 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   Edit3,
+  ImagePlus,
   Phone,
   Plus,
   Search,
@@ -40,9 +42,14 @@ function trustBadgeClass(level: TrustLevel): string {
 interface StoryViewProps {
   stories: BusinessStory[];
   defaultNickname: string;
-  onCreateStory: (payload: BusinessStoryPayload) => Promise<void>;
-  onUpdateStory: (id: number, payload: Partial<BusinessStoryPayload>) => Promise<void>;
+  onCreateStory: (payload: BusinessStoryPayload, files: File[]) => Promise<void>;
+  onUpdateStory: (
+    id: number,
+    payload: Partial<BusinessStoryPayload>,
+    files: File[],
+  ) => Promise<void>;
   onDeleteStory: (id: number) => Promise<void>;
+  onDeleteStoryImage?: (storyId: number, imageId: number) => Promise<void>;
 }
 
 export function StoryView({
@@ -51,6 +58,7 @@ export function StoryView({
   onCreateStory,
   onUpdateStory,
   onDeleteStory,
+  onDeleteStoryImage,
 }: StoryViewProps) {
   const [search, setSearch] = useState("");
   const [trustFilter, setTrustFilter] = useState<TrustLevel | "">("");
@@ -69,9 +77,29 @@ export function StoryView({
   const [storyText, setStoryText] = useState("");
   const [trustLevel, setTrustLevel] = useState<TrustLevel>("NEUTRAL");
   const [occurredAt, setOccurredAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (photoFiles.length === 0 || typeof URL.createObjectURL !== "function") {
+      setPhotoPreviews([]);
+      return;
+    }
+    const urls = photoFiles.map((f) => URL.createObjectURL(f));
+    setPhotoPreviews(urls);
+    return () => {
+      for (const u of urls) URL.revokeObjectURL(u);
+    };
+  }, [photoFiles]);
+
+  const handleAddPhotos = (fileList: FileList | null) => {
+    if (!fileList) return;
+    const incoming = Array.from(fileList);
+    setPhotoFiles((prev) => [...prev, ...incoming].slice(0, 10));
+  };
 
   const openCreateModal = () => {
     setEditingStory(null);
@@ -85,6 +113,7 @@ export function StoryView({
     setStoryText("");
     setTrustLevel("NEUTRAL");
     setOccurredAt(new Date().toISOString().slice(0, 10));
+    setPhotoFiles([]);
     setError(null);
     setShowModal(true);
   };
@@ -101,6 +130,7 @@ export function StoryView({
     setStoryText(story.story_text);
     setTrustLevel(story.trust_level);
     setOccurredAt(story.occurred_at || "");
+    setPhotoFiles([]);
     setError(null);
     setShowModal(true);
   };
@@ -140,10 +170,11 @@ export function StoryView({
     setSubmitting(true);
     try {
       if (editingStory) {
-        await onUpdateStory(editingStory.id, payload);
+        await onUpdateStory(editingStory.id, payload, photoFiles);
       } else {
-        await onCreateStory(payload);
+        await onCreateStory(payload, photoFiles);
       }
+      setPhotoFiles([]);
       setShowModal(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar el registro.");
@@ -311,6 +342,11 @@ export function StoryView({
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      {story.images && story.images.length > 0 && (
+                        <span className="badge badge-neutral">
+                          <Camera size={11} /> {story.images.length}
+                        </span>
+                      )}
                       <span className={`badge ${trustBadgeClass(story.trust_level)}`}>
                         {story.trust_level_label}
                       </span>
@@ -339,6 +375,48 @@ export function StoryView({
                       >
                         {story.story_text}
                       </div>
+
+                      {story.images && story.images.length > 0 && (
+                        <div className="evidence-grid">
+                          {story.images.map((img) => (
+                            <div key={img.id} style={{ position: "relative" }}>
+                              <a
+                                href={img.image_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="evidence-thumb"
+                                style={{ display: "block" }}
+                              >
+                                <img
+                                  src={img.image_url}
+                                  alt={img.caption || `Evidencia ${story.contact_name}`}
+                                />
+                              </a>
+                              {story.can_edit && onDeleteStoryImage && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteStoryImage(story.id, img.id)}
+                                  aria-label="Eliminar fotografía"
+                                  style={{
+                                    position: "absolute",
+                                    top: 5,
+                                    right: 5,
+                                    background: "rgba(7, 6, 6, 0.82)",
+                                    border: "1px solid var(--border-strong)",
+                                    borderRadius: 3,
+                                    color: "#f8b4b8",
+                                    cursor: "pointer",
+                                    padding: "3px 5px",
+                                    display: "inline-flex",
+                                  }}
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
 
                       {story.can_edit && (
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
@@ -534,6 +612,72 @@ export function StoryView({
                   placeholder="Cuente cómo se concretó el contacto, lugar, acuerdos, posibles riesgos o si la persona sabe algo sensible sobre la OD..."
                   required
                 />
+              </div>
+
+              <div className="field">
+                <label htmlFor="story-photos">
+                  <ImagePlus size={11} /> Fotografías del negocio / entrega (opcional — puede adjuntar varias)
+                </label>
+                <input
+                  id="story-photos"
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="input"
+                  style={{ fontSize: 12.5, padding: "8px 10px" }}
+                  onChange={(e) => {
+                    handleAddPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                {photoFiles.length > 0 && (
+                  <div className="evidence-grid" style={{ marginTop: 6 }}>
+                    {photoFiles.map((file, idx) => (
+                      <div key={`${file.name}-${idx}`} style={{ position: "relative" }}>
+                        <div className="evidence-thumb">
+                          {photoPreviews[idx] ? (
+                            <img src={photoPreviews[idx]} alt={file.name} />
+                          ) : (
+                            <div
+                              style={{
+                                height: "100%",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                padding: 6,
+                                fontSize: 11,
+                                color: "var(--text-muted)",
+                              }}
+                            >
+                              {file.name}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPhotoFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          aria-label={`Quitar ${file.name}`}
+                          style={{
+                            position: "absolute",
+                            top: 4,
+                            right: 4,
+                            background: "rgba(7, 6, 6, 0.85)",
+                            border: "1px solid var(--border-strong)",
+                            borderRadius: 3,
+                            color: "#f8b4b8",
+                            cursor: "pointer",
+                            padding: "2px 4px",
+                            display: "inline-flex",
+                          }}
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="field">

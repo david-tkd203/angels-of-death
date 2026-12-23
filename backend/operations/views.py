@@ -22,12 +22,14 @@ from .formatters import format_alert_133, format_entorno, format_formal_bitacora
 from .models import (
     ActEvidenceImage,
     BusinessStory,
+    BusinessStoryImage,
     CriminalAct,
     DiscordChannelConfig,
     LootItem,
 )
 from .serializers import (
     ActEvidenceImageSerializer,
+    BusinessStoryImageSerializer,
     BusinessStorySerializer,
     CriminalActSerializer,
     DiscordChannelConfigSerializer,
@@ -647,7 +649,9 @@ class BusinessStoryListCreateView(APIView):
     permission_classes = [IsAODMember]
 
     def get(self, request):
-        queryset = BusinessStory.objects.select_related("created_by")
+        queryset = BusinessStory.objects.select_related("created_by").prefetch_related(
+            "images"
+        )
 
         deal_type = request.query_params.get("deal_type", "").strip()
         if deal_type:
@@ -758,4 +762,43 @@ class BusinessStoryDetailView(APIView):
             target_type="business_story",
             target_id=story_id,
         )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class BusinessStoryImageUploadView(APIView):
+    permission_classes = [IsAODMember]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request, story_id: int):
+        story = get_object_or_404(BusinessStory, pk=story_id)
+        if not BusinessStoryDetailView._can_modify(request.user, story):
+            return Response(
+                {"detail": "Solo el autor o un administrador puede adjuntar fotos a este registro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = BusinessStoryImageSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        img = serializer.save(story=story)
+        return Response(
+            BusinessStoryImageSerializer(img, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class BusinessStoryImageDeleteView(APIView):
+    permission_classes = [IsAODMember]
+
+    def delete(self, request, story_id: int, image_id: int):
+        img = get_object_or_404(BusinessStoryImage, pk=image_id, story_id=story_id)
+        if not BusinessStoryDetailView._can_modify(request.user, img.story):
+            return Response(
+                {"detail": "Solo el autor o un administrador puede eliminar fotos de este registro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if img.image:
+            img.image.delete(save=False)
+        img.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

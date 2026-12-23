@@ -4,6 +4,7 @@ import type {
   AuthConfig,
   BitacoraStyle,
   BusinessStory,
+  BusinessStoryImage,
   BusinessStoryPayload,
   CriminalAct,
   DiscordBotStatus,
@@ -240,4 +241,17 @@ export const operationsApi = {
     }),
   deleteStory: (id: number) =>
     request<void>(`/api/operations/stories/${id}/`, { method: "DELETE" }),
+  uploadStoryImage: (storyId: number, file: File, caption = "") => {
+    const formData = new FormData();
+    formData.append("image", file);
+    if (caption) formData.append("caption", caption);
+    return request<BusinessStoryImage>(`/api/operations/stories/${storyId}/images/`, {
+      method: "POST",
+      body: formData,
+    });
+  },
+  deleteStoryImage: (storyId: number, imageId: number) =>
+    request<void>(`/api/operations/stories/${storyId}/images/${imageId}/`, {
+      method: "DELETE",
+    }),
 };

@@ -4,6 +4,7 @@ from .discord_publisher import is_valid_discord_snowflake, is_valid_discord_webh
 from .models import (
     ActEvidenceImage,
     BusinessStory,
+    BusinessStoryImage,
     CriminalAct,
     DiscordChannelConfig,
     LootItem,
@@ -335,10 +336,28 @@ class RetroactiveCriminalActSerializer(serializers.Serializer):
         return attrs
 
 
+class BusinessStoryImageSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BusinessStoryImage
+        fields = ["id", "image", "image_url", "caption", "uploaded_at"]
+        read_only_fields = ["id", "image_url", "uploaded_at"]
+
+    def get_image_url(self, obj: BusinessStoryImage) -> str:
+        if not obj.image:
+            return ""
+        request = self.context.get("request")
+        if request:
+            return request.build_absolute_uri(obj.image.url)
+        return obj.image.url
+
+
 class BusinessStorySerializer(serializers.ModelSerializer):
     deal_type_label = serializers.CharField(source="get_deal_type_display", read_only=True)
     trust_level_label = serializers.CharField(source="get_trust_level_display", read_only=True)
     can_edit = serializers.SerializerMethodField()
+    images = BusinessStoryImageSerializer(many=True, read_only=True)
 
     class Meta:
         model = BusinessStory
@@ -357,6 +376,7 @@ class BusinessStorySerializer(serializers.ModelSerializer):
             "trust_level_label",
             "occurred_at",
             "can_edit",
+            "images",
             "created_at",
             "updated_at",
         ]
@@ -365,6 +385,7 @@ class BusinessStorySerializer(serializers.ModelSerializer):
             "deal_type_label",
             "trust_level_label",
             "can_edit",
+            "images",
             "created_at",
             "updated_at",
         ]

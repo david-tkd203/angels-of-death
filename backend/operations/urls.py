@@ -3,6 +3,8 @@ from django.urls import path
 from .views import (
     ActiveCriminalActView,
     BusinessStoryDetailView,
+    BusinessStoryImageDeleteView,
+    BusinessStoryImageUploadView,
     BusinessStoryListCreateView,
     CriminalActDetailView,
     CriminalActListCreateView,
@@ -85,5 +87,15 @@ urlpatterns = [
         "stories/<int:pk>/",
         BusinessStoryDetailView.as_view(),
         name="story-detail",
+    ),
+    path(
+        "stories/<int:story_id>/images/",
+        BusinessStoryImageUploadView.as_view(),
+        name="story-image-upload",
+    ),
+    path(
+        "stories/<int:story_id>/images/<int:image_id>/",
+        BusinessStoryImageDeleteView.as_view(),
+        name="story-image-delete",
     ),
 ]

@@ -275,6 +275,12 @@ describe("Criminal Act live UI workflow", () => {
       target: { value: "Trato rápido en zona norte, sin incidentes." },
     });
 
+    const photo1 = new File(["img1"], "trato1.png", { type: "image/png" });
+    const photo2 = new File(["img2"], "trato2.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/Fotografías del negocio/i), {
+      target: { files: [photo1, photo2] },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: /Registrar historia/i }));
     await waitFor(() => expect(onCreateStory).toHaveBeenCalledTimes(1));
     expect(onCreateStory).toHaveBeenCalledWith(
@@ -283,6 +289,7 @@ describe("Criminal Act live UI workflow", () => {
         contact_phone: "",
         items_summary: "Aprox. 60 coca leaf",
       }),
+      [photo1, photo2],
     );
   });
 });

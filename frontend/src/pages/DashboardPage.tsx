@@ -366,10 +366,19 @@ export function DashboardPage() {
     }
   };
 
-  const handleCreateStory = async (payload: BusinessStoryPayload) => {
-    setOverlay({ title: "Guardando historia y negocio..." });
+  const handleCreateStory = async (payload: BusinessStoryPayload, files: File[] = []) => {
+    setOverlay({
+      title: "Guardando historia y negocio...",
+      subtitle:
+        files.length > 0
+          ? `Subiendo ${files.length} fotografía(s) de respaldo`
+          : undefined,
+    });
     try {
-      await operationsApi.createStory(payload);
+      const created = await operationsApi.createStory(payload);
+      for (const file of files) {
+        await operationsApi.uploadStoryImage(created.id, file);
+      }
       await loadAll();
     } finally {
       setOverlay(null);
@@ -379,10 +388,30 @@ export function DashboardPage() {
   const handleUpdateStory = async (
     id: number,
     payload: Partial<BusinessStoryPayload>,
+    files: File[] = [],
   ) => {
-    setOverlay({ title: "Actualizando registro..." });
+    setOverlay({
+      title: "Actualizando registro...",
+      subtitle:
+        files.length > 0
+          ? `Subiendo ${files.length} fotografía(s) nueva(s)`
+          : undefined,
+    });
     try {
       await operationsApi.updateStory(id, payload);
+      for (const file of files) {
+        await operationsApi.uploadStoryImage(id, file);
+      }
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleDeleteStoryImage = async (storyId: number, imageId: number) => {
+    setOverlay({ title: "Eliminando fotografía..." });
+    try {
+      await operationsApi.deleteStoryImage(storyId, imageId);
       await loadAll();
     } finally {
       setOverlay(null);
@@ -597,6 +626,7 @@ export function DashboardPage() {
                 onCreateStory={handleCreateStory}
                 onUpdateStory={handleUpdateStory}
                 onDeleteStory={handleDeleteStory}
+                onDeleteStoryImage={handleDeleteStoryImage}
               />
             )}
 

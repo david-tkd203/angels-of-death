@@ -224,6 +224,14 @@ export interface AuditLogResponse {
 export type DealType = "VENTA" | "COMPRA" | "INTERCAMBIO" | "CONTACTO" | "RELATO";
 export type TrustLevel = "CONFIABLE" | "NEUTRAL" | "PRECAUCION";
 
+export interface BusinessStoryImage {
+  id: number;
+  image: string;
+  image_url: string;
+  caption: string;
+  uploaded_at: string;
+}
+
 export interface BusinessStory {
   id: number;
   member_nickname: string;
@@ -239,6 +247,7 @@ export interface BusinessStory {
   trust_level_label: string;
   occurred_at: string | null;
   can_edit: boolean;
+  images: BusinessStoryImage[];
   created_at: string;
   updated_at: string;
 }

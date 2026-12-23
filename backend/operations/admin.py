@@ -3,6 +3,7 @@ from django.contrib import admin
 from .models import (
     ActEvidenceImage,
     BusinessStory,
+    BusinessStoryImage,
     CriminalAct,
     DiscordChannelConfig,
     LootItem,
@@ -50,6 +51,11 @@ class DiscordChannelConfigAdmin(admin.ModelAdmin):
     list_filter = ("server_type", "delivery_mode", "is_active")
 
 
+class BusinessStoryImageInline(admin.TabularInline):
+    model = BusinessStoryImage
+    extra = 0
+
+
 @admin.register(BusinessStory)
 class BusinessStoryAdmin(admin.ModelAdmin):
     list_display = (
@@ -63,3 +69,4 @@ class BusinessStoryAdmin(admin.ModelAdmin):
     )
     list_filter = ("deal_type", "trust_level")
     search_fields = ("contact_name", "contact_phone", "member_nickname", "items_summary", "story_text")
+    inlines = [BusinessStoryImageInline]

@@ -233,3 +233,20 @@ class BusinessStory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.contact_name} ({self.get_deal_type_display()}) — {self.member_nickname}"
+
+
+class BusinessStoryImage(models.Model):
+    story = models.ForeignKey(
+        BusinessStory,
+        on_delete=models.CASCADE,
+        related_name="images",
+    )
+    image = models.ImageField(upload_to="stories/%Y/%m/%d/")
+    caption = models.CharField(max_length=200, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at", "id"]
+
+    def __str__(self) -> str:
+        return f"StoryImage #{self.pk} for Story #{self.story_id}"

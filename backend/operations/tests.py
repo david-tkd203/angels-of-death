@@ -668,6 +668,50 @@ class BusinessStoryTests(TestCase):
         self.assertEqual(patch_res.status_code, 200)
         self.assertEqual(patch_res.data["contact_phone"], "555-8821")
 
+        # Author can upload multiple photos and list them; other non-admin cannot
+        with tempfile.TemporaryDirectory() as tmp_media:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                up1 = self.client.post(
+                    reverse("story-image-upload", args=[story_id]),
+                    {"image": _make_test_image("armas1.png"), "caption": "Entrega 1"},
+                    format="multipart",
+                )
+                up2 = self.client.post(
+                    reverse("story-image-upload", args=[story_id]),
+                    {"image": _make_test_image("armas2.png"), "caption": "Entrega 2"},
+                    format="multipart",
+                )
+                self.assertEqual(up1.status_code, 201)
+                self.assertEqual(up2.status_code, 201)
+                img1_id = up1.data["id"]
+
+                list_res = self.client.get(reverse("story-list"))
+                self.assertEqual(len(list_res.data[0]["images"]), 2)
+
+                self.client.force_authenticate(user=self.member_b)
+                self.assertEqual(
+                    self.client.post(
+                        reverse("story-image-upload", args=[story_id]),
+                        {"image": _make_test_image("hack.png")},
+                        format="multipart",
+                    ).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    self.client.delete(
+                        reverse("story-image-delete", args=[story_id, img1_id])
+                    ).status_code,
+                    403,
+                )
+
+                self.client.force_authenticate(user=self.member_a)
+                self.assertEqual(
+                    self.client.delete(
+                        reverse("story-image-delete", args=[story_id, img1_id])
+                    ).status_code,
+                    204,
+                )
+
         # Admin can delete
         self.client.force_authenticate(user=self.admin_user)
         del_res = self.client.delete(reverse("story-detail", args=[story_id]))

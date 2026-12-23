@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Play, Plus, Radio, Users, X } from "lucide-react";
+import { Play, Plus, Radio, RefreshCw, Send, Users, X } from "lucide-react";
 
-import type { MemberSummary, StartActPayload } from "../types";
+import type { DiscordChannelConfig, MemberSummary, StartActPayload } from "../types";
 import { buildEntornoPreview } from "../utils/formatters";
 
 const CRIME_PRESETS = [
@@ -16,10 +16,22 @@ const CRIME_PRESETS = [
 interface ActFormProps {
   defaultNickname: string;
   members: MemberSummary[];
+  membersSource?: "discord_guild" | "local_db";
+  membersWarning?: string;
+  defaultChannel?: DiscordChannelConfig | null;
+  onRefreshMembers?: () => Promise<void>;
   onStart: (payload: StartActPayload) => Promise<void>;
 }
 
-export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
+export function ActForm({
+  defaultNickname,
+  members,
+  membersSource = "local_db",
+  membersWarning = "",
+  defaultChannel = null,
+  onRefreshMembers,
+  onStart,
+}: ActFormProps) {
   const [crimeType, setCrimeType] = useState("24/7");
   const [participantCount, setParticipantCount] = useState(2);
   const [nicknames, setNicknames] = useState<string[]>(
@@ -31,6 +43,7 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
   const [vehicleColor, setVehicleColor] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const addNickname = (raw: string) => {
@@ -50,6 +63,16 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
 
   const removeNickname = (target: string) => {
     setNicknames((prev) => prev.filter((n) => n !== target));
+  };
+
+  const handleRefresh = async () => {
+    if (!onRefreshMembers) return;
+    setRefreshing(true);
+    try {
+      await onRefreshMembers();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -72,8 +95,15 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
       setError("Debe registrar al menos un apodo de los integrantes participantes.");
       return;
     }
-    if (!clothingColor.trim() || !vehicleModel.trim() || !vehicleColor.trim() || !postalCode.trim()) {
-      setError("Complete vestimenta, modelo y color del vehículo, y código postal (CP).");
+    if (
+      !clothingColor.trim() ||
+      !vehicleModel.trim() ||
+      !vehicleColor.trim() ||
+      !postalCode.trim()
+    ) {
+      setError(
+        "Complete vestimenta, modelo y color del vehículo, y código postal (CP).",
+      );
       return;
     }
 
@@ -89,7 +119,9 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
         postal_code: postalCode.trim(),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo iniciar el acto delictual.");
+      setError(
+        err instanceof Error ? err.message : "No se pudo iniciar el acto delictual.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -104,15 +136,24 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
     postalCode,
   });
 
-  const suggestedMembers = members.filter(
-    (m) =>
-      !nicknames.some(
-        (n) => n.toLowerCase() === m.display_nickname.toLowerCase(),
-      ),
-  );
+  const query = nicknameInput.trim().toLowerCase();
+  const availableMembers = members.filter((m) => {
+    const alreadySelected = nicknames.some(
+      (n) => n.toLowerCase() === m.display_nickname.toLowerCase(),
+    );
+    if (alreadySelected) return false;
+    if (!query) return true;
+    return (
+      m.display_nickname.toLowerCase().includes(query) ||
+      m.discord_username.toLowerCase().includes(query)
+    );
+  });
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+    <form
+      onSubmit={handleSubmit}
+      style={{ display: "flex", flexDirection: "column", gap: 20 }}
+    >
       <div className="card">
         <div className="card-header">
           <div>
@@ -124,7 +165,16 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
               Al enviar el primer entorno se iniciará automáticamente el cronómetro del procedimiento.
             </p>
           </div>
-          <span className="badge badge-crimson">Paso 1 · Entorno</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {defaultChannel && (
+              <span className="badge badge-neutral mono" title="Canal predeterminado para bitácoras">
+                <Send size={11} />
+                {defaultChannel.name}
+                {defaultChannel.channel_id ? ` · ${defaultChannel.channel_id}` : ""}
+              </span>
+            )}
+            <span className="badge badge-crimson">Paso 1 · Entorno</span>
+          </div>
         </div>
 
         {error && (
@@ -168,7 +218,9 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
                 max={50}
                 className="input"
                 value={participantCount}
-                onChange={(e) => setParticipantCount(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) =>
+                  setParticipantCount(Math.max(1, Number(e.target.value) || 1))
+                }
                 required
               />
             </div>
@@ -186,11 +238,47 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
           </div>
 
           <div className="field">
-            <label htmlFor="nickname-input">
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Users size={13} /> Apodos de los integrantes participantes (para bitácora formal)
-              </span>
-            </label>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                flexWrap: "wrap",
+              }}
+            >
+              <label htmlFor="nickname-input">
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <Users size={13} /> Apodos de los integrantes participantes (para bitácora formal)
+                </span>
+              </label>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span
+                  className={`badge ${
+                    membersSource === "discord_guild" ? "badge-emerald" : "badge-neutral"
+                  }`}
+                  style={{ fontSize: 11 }}
+                >
+                  {membersSource === "discord_guild"
+                    ? `${members.length} integrantes de Discord AOD`
+                    : `${members.length} registrados localmente`}
+                </span>
+                {onRefreshMembers && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={handleRefresh}
+                    disabled={refreshing}
+                    title="Sincronizar integrantes desde el servidor AOD de Discord"
+                  >
+                    <RefreshCw size={12} />
+                    {refreshing ? "Sincronizando..." : "Sincronizar"}
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 id="nickname-input"
@@ -203,7 +291,7 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
                     addNickname(nicknameInput);
                   }
                 }}
-                placeholder="Escribir apodo (ej. Azazel, Penumbra) y presionar Agregar"
+                placeholder="Buscar integrante de AOD o escribir apodo y presionar Agregar"
               />
               <button
                 type="button"
@@ -240,23 +328,47 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
               </div>
             )}
 
-            {suggestedMembers.length > 0 && (
-              <div style={{ marginTop: 6 }}>
-                <span style={{ fontSize: 11, color: "var(--text-muted)", marginRight: 8 }}>
-                  Miembros registrados:
-                </span>
-                <span className="chip-row" style={{ display: "inline-flex" }}>
-                  {suggestedMembers.slice(0, 8).map((member) => (
+            {availableMembers.length > 0 && (
+              <div
+                style={{
+                  marginTop: 8,
+                  padding: "10px 12px",
+                  background: "var(--bg-input)",
+                  border: "1px solid var(--border-subtle)",
+                  borderRadius: "var(--radius-sm)",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: "var(--text-muted)",
+                    marginBottom: 8,
+                  }}
+                >
+                  Integrantes disponibles de Angels of Death (clic para agregar):
+                </div>
+                <div
+                  className="chip-row"
+                  style={{ maxHeight: 140, overflowY: "auto" }}
+                >
+                  {availableMembers.map((member) => (
                     <button
                       type="button"
                       key={member.discord_id}
                       className="chip"
                       onClick={() => addNickname(member.display_nickname)}
+                      title={`@${member.discord_username}`}
                     >
                       + {member.display_nickname}
                     </button>
                   ))}
-                </span>
+                </div>
+              </div>
+            )}
+
+            {membersWarning && (
+              <div style={{ fontSize: 12, color: "var(--amber)", marginTop: 6 }}>
+                {membersWarning}
               </div>
             )}
           </div>
@@ -310,7 +422,9 @@ export function ActForm({ defaultNickname, members, onStart }: ActFormProps) {
               style={{ padding: "12px 22px", fontSize: 15 }}
             >
               <Play size={17} />
-              {submitting ? "Iniciando procedimiento..." : "Enviar entorno e iniciar cronómetro"}
+              {submitting
+                ? "Iniciando procedimiento..."
+                : "Enviar entorno e iniciar cronómetro"}
             </button>
           </div>
         </div>

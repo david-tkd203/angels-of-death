@@ -36,7 +36,26 @@ def is_valid_discord_snowflake(value: str) -> bool:
     return bool(value and SNOWFLAKE_PATTERN.match(value.strip()))
 
 
+def ensure_default_aod_channel() -> DiscordChannelConfig | None:
+    """Seeds the default Angels of Death bitacora channel when no configs exist yet."""
+    if DiscordChannelConfig.objects.exists():
+        return None
+    channel_id = settings.DISCORD_AOD_BITACORA_CHANNEL_ID
+    if channel_id and is_valid_discord_snowflake(channel_id):
+        return DiscordChannelConfig.objects.create(
+            name="Bitácoras AOD (Oficial)",
+            server_type=DiscordChannelConfig.ServerType.AOD_INTERNAL,
+            guild_id=settings.DISCORD_AOD_GUILD_ID,
+            delivery_mode=DiscordChannelConfig.DeliveryMode.BOT,
+            channel_id=channel_id,
+            is_default=True,
+            is_active=True,
+        )
+    return None
+
+
 def resolve_channel_config(config_id: int | None = None) -> DiscordChannelConfig | None:
+    ensure_default_aod_channel()
     if config_id:
         return DiscordChannelConfig.objects.filter(pk=config_id, is_active=True).first()
     return (
@@ -166,10 +185,16 @@ class DiscordPublisher:
                     act.bitacora_text,
                     image_paths,
                 )
+            elif settings.DISCORD_BOT_TOKEN and settings.DISCORD_AOD_BITACORA_CHANNEL_ID:
+                message_id = _send_bot_message(
+                    settings.DISCORD_AOD_BITACORA_CHANNEL_ID,
+                    act.bitacora_text,
+                    image_paths,
+                )
             else:
                 raise DiscordPublishError(
                     "No hay ningún canal o Webhook de Discord configurado. "
-                    "Configure uno en la sección Configuración de Discord."
+                    "Configure DISCORD_BOT_TOKEN o un Webhook en la pestaña Discord."
                 )
         except DiscordPublishError as exc:
             act.discord_last_error = str(exc)

@@ -70,14 +70,16 @@ Abre `http://localhost:5173`. Mientras no cargues credenciales de Discord OAuth2
 4. Reinicia Django y presiona **«Iniciar sesión con Discord»**.
 5. En producción, configura `DJANGO_DEBUG=False` y `ALLOW_DEV_AUTH=False`.
 
-### Paso 2: Conectar canal de Bitácoras (Webhook o Bot)
+### Paso 2: Conectar canal de Bitácoras y sincronizar integrantes de AOD
 
-- **Opción recomendada (Webhook):**
-  1. En tu servidor interno de Discord de **Angels of Death**, ve al canal de bitácoras → **Editar canal → Integraciones → Webhooks → Nuevo Webhook → Copiar URL del Webhook**.
-  2. Dentro de la plataforma web, abre la pestaña **Discord**, pega la URL del Webhook, guárdalo como predeterminado y pulsa **«Probar conexión»**.
-- **Opción alternativa (Bot de Discord):**
-  1. Agrega el `DISCORD_BOT_TOKEN` en `backend/.env` e invita el bot a tu servidor con permiso de enviar mensajes y adjuntar archivos.
-  2. En la pestaña **Discord**, selecciona modo **Bot de Discord** e ingresa el **Channel ID** del canal de bitácoras.
+- **Opción recomendada para sincronizar todos los integrantes + enviar al canal `1509715831066722544` (Bot de Discord):**
+  1. En el [Discord Developer Portal](https://discord.com/developers/applications) abre tu app → menú **Bot** → copia el **Token** (`Reset Token`) y pégalo en `DISCORD_BOT_TOKEN`.
+  2. En esa misma página de **Bot**, activa el switch **Server Members Intent** (*Privileged Gateway Intents*) y guarda cambios.
+  3. En **OAuth2 → URL Generator**, marca `bot` y permisos `View Channels`, `Send Messages` y `Attach Files`, abre la URL generada e invita el bot al servidor interno de **Angels of Death** (`1572216667205804065`).
+  4. El canal `1509715831066722544` (`Bitácoras AOD (Oficial)`) queda preconfigurado automáticamente y todos los integrantes del servidor aparecerán disponibles al crear un acto delictual.
+- **Opción alternativa adicional (Webhook):**
+  1. En Discord ve al canal de bitácoras → **Editar canal → Integraciones → Webhooks → Nuevo Webhook → Copiar URL del Webhook**.
+  2. Dentro de la plataforma web, abre la pestaña **Discord**, agrega el Webhook y pulsa **«Probar conexión»**.
 
 ---
 

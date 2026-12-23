@@ -4,13 +4,20 @@ from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
 DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
+AOD_MEMBERS_CACHE_KEY = "discord:aod_guild_members"
+AOD_MEMBERS_CACHE_TTL = 300
 
 
 class DiscordOAuthError(Exception):
     """Raised when Discord OAuth2 communication fails."""
+
+
+class DiscordGuildError(Exception):
+    """Raised when Discord Bot Guild API calls fail."""
 
 
 @dataclass(frozen=True)
@@ -125,3 +132,99 @@ class DiscordOAuthService:
             is_nacion_rp_member=is_nacion_rp_member,
             is_aod_admin=is_aod_admin,
         )
+
+
+class DiscordGuildService:
+    """Fetches the full member roster of the internal Angels of Death Discord server."""
+
+    @staticmethod
+    def is_bot_configured() -> bool:
+        return bool(settings.DISCORD_BOT_TOKEN and settings.DISCORD_AOD_GUILD_ID)
+
+    @staticmethod
+    def fetch_aod_guild_members(force_refresh: bool = False) -> list[dict[str, Any]]:
+        if not DiscordGuildService.is_bot_configured():
+            raise DiscordGuildError(
+                "DISCORD_BOT_TOKEN no está configurado para consultar los integrantes del servidor AOD."
+            )
+
+        if not force_refresh:
+            cached = cache.get(AOD_MEMBERS_CACHE_KEY)
+            if cached is not None:
+                return cached
+
+        guild_id = settings.DISCORD_AOD_GUILD_ID
+        headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
+        admin_ids = set(settings.DISCORD_ADMIN_USER_IDS)
+        members: list[dict[str, Any]] = []
+        after = "0"
+
+        for _ in range(10):  # Up to 10,000 members safety cap
+            try:
+                response = requests.get(
+                    f"{DISCORD_API_BASE}/guilds/{guild_id}/members",
+                    headers=headers,
+                    params={"limit": 1000, "after": after},
+                    timeout=12,
+                )
+            except requests.RequestException as exc:
+                raise DiscordGuildError(
+                    f"No se pudo conectar con la API de Discord para obtener los integrantes: {exc}"
+                ) from exc
+
+            if response.status_code == 401:
+                raise DiscordGuildError(
+                    "El DISCORD_BOT_TOKEN es inválido o fue revocado."
+                )
+            if response.status_code == 403:
+                raise DiscordGuildError(
+                    "El Bot no tiene permisos para listar integrantes del servidor AOD. "
+                    "Asegúrese de invitar el Bot al servidor 1572216667205804065 y activar "
+                    "«Server Members Intent» en Discord Developer Portal → Bot."
+                )
+            if response.status_code == 404:
+                raise DiscordGuildError(
+                    "El Bot no se encuentra dentro del servidor de Angels of Death (1572216667205804065)."
+                )
+            if not response.ok:
+                raise DiscordGuildError(
+                    f"Discord devolvió error HTTP {response.status_code} al listar integrantes."
+                )
+
+            batch = response.json()
+            if not isinstance(batch, list) or not batch:
+                break
+
+            last_id = after
+            for raw in batch:
+                user = raw.get("user") or {}
+                user_id = str(user.get("id", "")).strip()
+                if not user_id:
+                    continue
+                last_id = user_id
+                if user.get("bot"):
+                    continue
+
+                username = str(user.get("username") or f"user_{user_id}")
+                server_nick = (raw.get("nick") or "").strip()
+                global_name = (user.get("global_name") or "").strip()
+                display = server_nick or global_name or username
+
+                members.append(
+                    {
+                        "discord_id": user_id,
+                        "discord_username": username,
+                        "nickname": server_nick or global_name,
+                        "display_nickname": display,
+                        "avatar_url": DiscordOAuthService.build_avatar_url(user),
+                        "is_aod_admin": user_id in admin_ids,
+                    }
+                )
+
+            if len(batch) < 1000 or last_id == after:
+                break
+            after = last_id
+
+        members.sort(key=lambda item: item["display_nickname"].lower())
+        cache.set(AOD_MEMBERS_CACHE_KEY, members, AOD_MEMBERS_CACHE_TTL)
+        return members

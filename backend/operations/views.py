@@ -11,6 +11,7 @@ from accounts.permissions import IsAODAdmin, IsAODMember
 from .discord_publisher import (
     DiscordPublishError,
     DiscordPublisher,
+    ensure_default_aod_channel,
     resolve_channel_config,
 )
 from .formatters import format_alert_133, format_entorno, format_formal_bitacora
@@ -300,6 +301,7 @@ class DiscordChannelConfigListCreateView(APIView):
         return [IsAODAdmin()]
 
     def get(self, request):
+        ensure_default_aod_channel()
         configs = DiscordChannelConfig.objects.all()
         serializer = DiscordChannelConfigSerializer(
             configs,

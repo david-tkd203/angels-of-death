@@ -14,7 +14,12 @@ from rest_framework.views import APIView
 from .models import DiscordProfile
 from .permissions import IsAODMember
 from .serializers import DiscordProfileSerializer, MemberSummarySerializer
-from .services import DiscordOAuthError, DiscordOAuthService
+from .services import (
+    DiscordGuildError,
+    DiscordGuildService,
+    DiscordOAuthError,
+    DiscordOAuthService,
+)
 
 
 def _upsert_discord_user(
@@ -248,5 +253,68 @@ class MemberDirectoryView(APIView):
     permission_classes = [IsAODMember]
 
     def get(self, request):
-        members = DiscordProfile.objects.filter(is_aod_member=True)
-        return Response(MemberSummarySerializer(members, many=True).data)
+        force_refresh = request.query_params.get("refresh", "").lower() in (
+            "1",
+            "true",
+            "yes",
+        )
+        local_profiles = DiscordProfile.objects.filter(is_aod_member=True)
+        local_map = {
+            item["discord_id"]: item
+            for item in MemberSummarySerializer(local_profiles, many=True).data
+        }
+
+        bot_configured = DiscordGuildService.is_bot_configured()
+        warning = ""
+        source = "local_db"
+
+        if bot_configured:
+            try:
+                guild_members = DiscordGuildService.fetch_aod_guild_members(
+                    force_refresh=force_refresh
+                )
+                merged: dict[str, dict] = {}
+                for member in guild_members:
+                    merged[member["discord_id"]] = member
+                for discord_id, local in local_map.items():
+                    if discord_id in merged:
+                        if local.get("nickname"):
+                            merged[discord_id]["nickname"] = local["nickname"]
+                            merged[discord_id]["display_nickname"] = local[
+                                "display_nickname"
+                            ]
+                    else:
+                        merged[discord_id] = local
+
+                sorted_members = sorted(
+                    merged.values(),
+                    key=lambda m: str(m.get("display_nickname", "")).lower(),
+                )
+                return Response(
+                    {
+                        "members": sorted_members,
+                        "source": "discord_guild",
+                        "bot_configured": True,
+                        "warning": "",
+                    }
+                )
+            except DiscordGuildError as exc:
+                warning = str(exc)
+        else:
+            warning = (
+                "Configure DISCORD_BOT_TOKEN (con Server Members Intent activado) para "
+                "sincronizar automáticamente a todos los integrantes del servidor AOD."
+            )
+
+        sorted_local = sorted(
+            local_map.values(),
+            key=lambda m: str(m.get("display_nickname", "")).lower(),
+        )
+        return Response(
+            {
+                "members": sorted_local,
+                "source": source,
+                "bot_configured": bot_configured,
+                "warning": warning,
+            }
+        )

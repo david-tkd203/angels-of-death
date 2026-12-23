@@ -8,7 +8,7 @@ import type {
   DiscordProfile,
   FinishActPayload,
   LootItem,
-  MemberSummary,
+  MemberDirectoryResponse,
   OperationsStats,
   StartActPayload,
 } from "../types";
@@ -104,7 +104,10 @@ export const authApi = {
       body: JSON.stringify({ nickname, discord_id }),
     }),
   logout: () => request<{ detail: string }>("/api/auth/logout/", { method: "POST" }),
-  getMembers: () => request<MemberSummary[]>("/api/auth/members/"),
+  getMembers: (refresh = false) =>
+    request<MemberDirectoryResponse>(
+      `/api/auth/members/${refresh ? "?refresh=1" : ""}`,
+    ),
   getDiscordLoginUrl: () => `${API_BASE}/api/auth/discord/login/`,
 };
 

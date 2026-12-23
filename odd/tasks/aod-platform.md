@@ -257,3 +257,13 @@ anda en orden, primero la 1 y despues la 23
   - Django suite: `backend\.venv\Scripts\python.exe backend\manage.py test accounts operations -v 2` -> **23/23 OK** (0.382s).
   - Frontend tests: `npm --prefix frontend test` -> **5/5 OK** (`workflow.test.tsx`).
   - Frontend build: `npm --prefix frontend run build` (`tsc -b && vite build`) -> **OK** (0 errors).
+
+- **L4 (2026-12-22)** — User request (verbatim):
+```text
+el id del canal donde enviar la bitacora:
+1509715831066722544
+
+del servidor de angels of death obten los nombres de todos los integrantes por favor
+```
+  - Implemented: preconfigured default AOD bitácora Bot channel `1509715831066722544` (`DISCORD_AOD_BITACORA_CHANNEL_ID`) with auto-seeding + full AOD guild member roster sync (`DiscordGuildService.fetch_aod_guild_members` via Bot API with caching, pagination, bot filtering, and graceful 403/missing-intent warning) + searchable AOD roster picker & destination channel badge in `ActForm`.
+  - Verification: 26/26 Django tests OK, 5/5 Vitest tests OK, `tsc -b && vite build` OK, `docker compose config --quiet` OK.

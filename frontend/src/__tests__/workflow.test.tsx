@@ -77,9 +77,25 @@ describe("formatters", () => {
 });
 
 describe("Criminal Act live UI workflow", () => {
-  it("submits ActForm with member nicknames and entorno details", async () => {
+  it("submits ActForm with member nicknames selected from synced AOD guild roster", async () => {
     const onStart = vi.fn().mockResolvedValue(undefined);
-    render(<ActForm defaultNickname="Azazel" members={[]} onStart={onStart} />);
+    render(
+      <ActForm
+        defaultNickname="Azazel"
+        members={[
+          {
+            discord_id: "333444555666777888",
+            discord_username: "penumbra_rp",
+            nickname: "Penumbra",
+            display_nickname: "Penumbra",
+            avatar_url: "",
+            is_aod_admin: false,
+          },
+        ]}
+        membersSource="discord_guild"
+        onStart={onStart}
+      />,
+    );
 
     fireEvent.change(screen.getByLabelText(/Código Postal/i), {
       target: { value: "7050" },
@@ -91,9 +107,7 @@ describe("Criminal Act live UI workflow", () => {
       target: { value: "Negro mate" },
     });
 
-    const nickInput = screen.getByPlaceholderText(/Escribir apodo/i);
-    fireEvent.change(nickInput, { target: { value: "Penumbra" } });
-    fireEvent.click(screen.getByRole("button", { name: /Agregar/i }));
+    fireEvent.click(screen.getByRole("button", { name: /\+ Penumbra/i }));
 
     fireEvent.click(
       screen.getByRole("button", { name: /Enviar entorno e iniciar cronómetro/i }),

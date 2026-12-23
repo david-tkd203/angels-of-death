@@ -308,6 +308,16 @@ class DiscordPublishingAndConfigTests(TestCase):
         )
         self.assertEqual(forbidden_create.status_code, 403)
 
+    def test_default_aod_bitacora_channel_is_auto_seeded_when_empty(self):
+        self.client.force_authenticate(user=self.admin_user)
+        res = self.client.get(reverse("discord-channel-list"))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.data), 1)
+        self.assertEqual(res.data[0]["channel_id"], "1509715831066722544")
+        self.assertEqual(res.data[0]["guild_id"], "1572216667205804065")
+        self.assertEqual(res.data[0]["delivery_mode"], DiscordChannelConfig.DeliveryMode.BOT)
+        self.assertTrue(res.data[0]["is_default"])
+
     @patch("operations.discord_publisher.requests.post")
     def test_publish_act_via_webhook_with_evidence_image_multipart(self, mock_post):
         mock_response = MagicMock()

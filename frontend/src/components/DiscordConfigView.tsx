@@ -48,9 +48,9 @@ export function DiscordConfigView({
   const [name, setName] = useState("Bitácoras AOD");
   const [serverType, setServerType] = useState<ServerType>("AOD_INTERNAL");
   const [guildId, setGuildId] = useState("1572216667205804065");
-  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("WEBHOOK");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("BOT");
   const [webhookUrl, setWebhookUrl] = useState("");
-  const [channelId, setChannelId] = useState("");
+  const [channelId, setChannelId] = useState("1509715831066722544");
   const [isDefault, setIsDefault] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [testingId, setTestingId] = useState<number | null>(null);

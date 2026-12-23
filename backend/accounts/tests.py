@@ -1,10 +1,12 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
 from .models import DiscordProfile
+from .services import AOD_MEMBERS_CACHE_KEY
 
 
 class DiscordAuthTests(TestCase):
@@ -228,3 +230,87 @@ class DiscordAuthTests(TestCase):
         self.assertEqual(self.client.get(reverse("auth-me")).status_code, 403)
         self.assertEqual(self.client.patch(reverse("auth-me"), {"nickname": "X"}).status_code, 403)
         self.assertEqual(self.client.get(reverse("auth-members")).status_code, 403)
+
+    @patch("accounts.services.requests.get")
+    @override_settings(
+        DEBUG=True,
+        ALLOW_DEV_AUTH=True,
+        DISCORD_BOT_TOKEN="bot-token-test",
+        DISCORD_AOD_GUILD_ID="1572216667205804065",
+    )
+    def test_member_directory_fetches_all_aod_guild_members_excluding_bots(self, mock_get):
+        cache.delete(AOD_MEMBERS_CACHE_KEY)
+        self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Azazel", "discord_id": "563180352911310853"},
+            format="json",
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.ok = True
+        mock_resp.json.return_value = [
+            {
+                "nick": "blvck_w0lf",
+                "user": {
+                    "id": "563180352911310853",
+                    "username": "wolf_user",
+                    "global_name": "Wolf",
+                    "avatar": None,
+                },
+            },
+            {
+                "nick": None,
+                "user": {
+                    "id": "333444555666777888",
+                    "username": "penumbra_rp",
+                    "global_name": "Penumbra",
+                    "avatar": None,
+                },
+            },
+            {
+                "nick": "AOD Bot",
+                "user": {
+                    "id": "999888777666555444",
+                    "username": "aod_bot",
+                    "bot": True,
+                },
+            },
+        ]
+        mock_get.return_value = mock_resp
+
+        res = self.client.get(reverse("auth-members"), {"refresh": "1"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["source"], "discord_guild")
+        self.assertTrue(res.data["bot_configured"])
+        self.assertEqual(res.data["warning"], "")
+        ids = [m["discord_id"] for m in res.data["members"]]
+        self.assertIn("563180352911310853", ids)
+        self.assertIn("333444555666777888", ids)
+        self.assertNotIn("999888777666555444", ids)
+
+    @patch("accounts.services.requests.get")
+    @override_settings(
+        DEBUG=True,
+        ALLOW_DEV_AUTH=True,
+        DISCORD_BOT_TOKEN="bot-token-test",
+        DISCORD_AOD_GUILD_ID="1572216667205804065",
+    )
+    def test_member_directory_handles_missing_server_members_intent_gracefully(self, mock_get):
+        cache.delete(AOD_MEMBERS_CACHE_KEY)
+        self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Azazel", "discord_id": "563180352911310853"},
+            format="json",
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 403
+        mock_resp.ok = False
+        mock_get.return_value = mock_resp
+
+        res = self.client.get(reverse("auth-members"), {"refresh": "1"})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["source"], "local_db")
+        self.assertIn("Server Members Intent", res.data["warning"])
+        self.assertEqual(len(res.data["members"]), 1)

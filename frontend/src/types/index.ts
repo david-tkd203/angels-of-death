@@ -25,6 +25,13 @@ export interface MemberSummary {
   is_aod_admin: boolean;
 }
 
+export interface MemberDirectoryResponse {
+  members: MemberSummary[];
+  source: "discord_guild" | "local_db";
+  bot_configured: boolean;
+  warning: string;
+}
+
 export interface LootItem {
   id: number;
   name: string;

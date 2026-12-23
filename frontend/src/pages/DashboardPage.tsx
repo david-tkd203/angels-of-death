@@ -38,6 +38,8 @@ export function DashboardPage() {
   const [stats, setStats] = useState<OperationsStats | null>(null);
   const [channels, setChannels] = useState<DiscordChannelConfig[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
+  const [membersSource, setMembersSource] = useState<"discord_guild" | "local_db">("local_db");
+  const [membersWarning, setMembersWarning] = useState("");
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(user?.display_nickname || "");
@@ -56,11 +58,20 @@ export function DashboardPage() {
       setActs(listRes);
       setStats(statsRes);
       setChannels(chRes);
-      setMembers(memRes);
+      setMembers(memRes.members);
+      setMembersSource(memRes.source);
+      setMembersWarning(memRes.warning);
     } finally {
       setLoadingData(false);
     }
   }, []);
+
+  const handleRefreshMembers = async () => {
+    const memRes = await authApi.getMembers(true);
+    setMembers(memRes.members);
+    setMembersSource(memRes.source);
+    setMembersWarning(memRes.warning);
+  };
 
   useEffect(() => {
     loadAll();
@@ -275,6 +286,10 @@ export function DashboardPage() {
                   <ActForm
                     defaultNickname={user?.display_nickname || ""}
                     members={members}
+                    membersSource={membersSource}
+                    membersWarning={membersWarning}
+                    defaultChannel={channels.find((c) => c.is_default) || channels[0] || null}
+                    onRefreshMembers={handleRefreshMembers}
                     onStart={handleStartAct}
                   />
                 )}

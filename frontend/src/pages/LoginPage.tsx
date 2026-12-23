@@ -105,7 +105,7 @@ export function LoginPage() {
             AOD Interno: {config?.aod_guild_id || "1572216667205804065"}
           </span>
           <span className="mono">
-            La Nación RP: {config?.nacion_rp_guild_id || "1402496109003407360"}
+            La Nación RP OD: {config?.nacion_rp_guild_id || "1491970695306149898"}
           </span>
         </div>
 

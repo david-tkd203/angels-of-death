@@ -314,7 +314,8 @@ class DiscordPublishingAndConfigTests(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(res.data), 1)
         self.assertEqual(res.data[0]["channel_id"], "1509715831066722544")
-        self.assertEqual(res.data[0]["guild_id"], "1572216667205804065")
+        self.assertEqual(res.data[0]["guild_id"], "1491970695306149898")
+        self.assertEqual(res.data[0]["server_type"], DiscordChannelConfig.ServerType.NACION_RP)
         self.assertEqual(res.data[0]["delivery_mode"], DiscordChannelConfig.DeliveryMode.BOT)
         self.assertTrue(res.data[0]["is_default"])
 

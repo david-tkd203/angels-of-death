@@ -7,7 +7,7 @@ Plataforma web en **Django + React (TypeScript)** conectada a **Discord** para l
 1. **Autenticación con Discord OAuth2 (Paso 1):**
    - Valida pertenencia al servidor interno de **Angels of Death** (`1572216667205804065`).
    - Asigna permisos de administrador al usuario propietario (`563180352911310853`).
-   - Guarda referencia del servidor **La Nación Roleplay** (`1402496109003407360`).
+   - Guarda referencia del servidor **La Nación Roleplay OD** (`1491970695306149898`).
    - Incluye modo de desarrollo local (`ALLOW_DEV_AUTH=True`, únicamente activo cuando `DJANGO_DEBUG=True`) para pruebas inmediatas antes de cargar credenciales OAuth2.
 2. **Sección de Acto Delictual en vivo:**
    - Creación del entorno del delito (tipo de delito, cantidad de integrantes, **apodos de los integrantes**, color de vestimenta, modelo del vehículo, color de la camioneta/vehículo y CP de la ubicación) con generación lista para copiar de `/entorno`.
@@ -16,7 +16,7 @@ Plataforma web en **Django + React (TypeScript)** conectada a **Discord** para l
    - **Panel paralelo opcional de `/133`** indicando que los sujetos descendieron del vehículo y comenzarán a abatir oficiales (puede utilizarse o no, registrando hora de activación).
    - Botón **«Delito terminado»** con modal de cierre: resultado (exitoso/fallido), motivo (*Ganaron la riña*, *Escaparon de la persecución*, *Resultaron abatidos*, *Sin presencia policial*, *Otro*), presencia policial (`D.I.P.` / `P.N.`), cálculo de **dinero sucio del dealer y cantidad correspondiente**, carga de imágenes de evidencia y generación de **Bitácora Oficial Formal** (formato Oficial o Banner ASCII AOD).
 3. **Publicación automática a Discord (Paso 2 — Webhooks y Bot):**
-   - Panel de administración para configurar uno o múltiples destinos en Discord (**Webhook** o **Bot + Channel ID**) para AOD interno (`1572216667205804065`) y/o La Nación RP (`1402496109003407360`).
+   - Panel de administración para configurar uno o múltiples destinos en Discord (**Webhook** o **Bot + Channel ID**) para AOD interno (`1572216667205804065`) y/o La Nación RP OD (`1491970695306149898`).
    - Envío directo de la bitácora formal con **imágenes adjuntas**, verificación de conexión y reenvío desde el historial.
 
 ---
@@ -64,7 +64,7 @@ Abre `http://localhost:5173`. Mientras no cargues credenciales de Discord OAuth2
    DISCORD_CLIENT_SECRET=tu_client_secret
    DISCORD_REDIRECT_URI=http://localhost:8000/api/auth/discord/callback/
    DISCORD_AOD_GUILD_ID=1572216667205804065
-   DISCORD_NACION_RP_GUILD_ID=1402496109003407360
+   DISCORD_NACION_RP_GUILD_ID=1491970695306149898
    DISCORD_ADMIN_USER_IDS=563180352911310853
    ```
 4. Reinicia Django y presiona **«Iniciar sesión con Discord»**.

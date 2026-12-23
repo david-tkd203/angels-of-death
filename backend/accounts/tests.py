@@ -17,7 +17,7 @@ class DiscordAuthTests(TestCase):
         response = self.client.get(reverse("auth-config"))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["aod_guild_id"], "1572216667205804065")
-        self.assertEqual(response.data["nacion_rp_guild_id"], "1402496109003407360")
+        self.assertEqual(response.data["nacion_rp_guild_id"], "1491970695306149898")
 
     @override_settings(DISCORD_CLIENT_ID="", DISCORD_CLIENT_SECRET="")
     def test_discord_login_returns_503_when_unconfigured(self):
@@ -63,7 +63,7 @@ class DiscordAuthTests(TestCase):
             "global_name": "Outsider",
             "avatar": None,
         }
-        mock_guilds.return_value = [{"id": "1402496109003407360"}]  # Only Nacion RP, not AOD
+        mock_guilds.return_value = [{"id": "1491970695306149898"}]  # Only Nacion RP OD, not AOD
 
         session = self.client.session
         session["discord_oauth_state"] = "valid-state"
@@ -92,7 +92,7 @@ class DiscordAuthTests(TestCase):
         }
         mock_guilds.return_value = [
             {"id": "1572216667205804065"},
-            {"id": "1402496109003407360"},
+            {"id": "1491970695306149898"},
         ]
 
         session = self.client.session

@@ -21,8 +21,8 @@ const SERVER_DEFAULTS: Record<ServerType, { label: string; guildId: string }> = 
     guildId: "1572216667205804065",
   },
   NACION_RP: {
-    label: "La Nación Roleplay",
-    guildId: "1402496109003407360",
+    label: "La Nación Roleplay OD",
+    guildId: "1491970695306149898",
   },
   CUSTOM: {
     label: "Otro servidor",
@@ -45,9 +45,9 @@ export function DiscordConfigView({
   onDeleteChannel,
   onTestChannel,
 }: DiscordConfigViewProps) {
-  const [name, setName] = useState("Bitácoras AOD");
-  const [serverType, setServerType] = useState<ServerType>("AOD_INTERNAL");
-  const [guildId, setGuildId] = useState("1572216667205804065");
+  const [name, setName] = useState("Bitácora OD 2 AOD");
+  const [serverType, setServerType] = useState<ServerType>("NACION_RP");
+  const [guildId, setGuildId] = useState("1491970695306149898");
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("BOT");
   const [webhookUrl, setWebhookUrl] = useState("");
   const [channelId, setChannelId] = useState("1509715831066722544");
@@ -131,9 +131,9 @@ export function DiscordConfigView({
             </div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Servidor La Nación Roleplay</div>
+            <div className="stat-label">Servidor La Nación Roleplay OD</div>
             <div className="mono" style={{ marginTop: 6, fontSize: 15, fontWeight: 700 }}>
-              1402496109003407360
+              1491970695306149898
             </div>
           </div>
         </div>

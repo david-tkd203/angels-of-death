@@ -37,15 +37,15 @@ def is_valid_discord_snowflake(value: str) -> bool:
 
 
 def ensure_default_aod_channel() -> DiscordChannelConfig | None:
-    """Seeds the default Angels of Death bitacora channel when no configs exist yet."""
+    """Seeds the default La Nacion RP OD bitacora channel for OD 2 AOD when no configs exist yet."""
     if DiscordChannelConfig.objects.exists():
         return None
     channel_id = settings.DISCORD_AOD_BITACORA_CHANNEL_ID
     if channel_id and is_valid_discord_snowflake(channel_id):
         return DiscordChannelConfig.objects.create(
-            name="Bitácoras AOD (Oficial)",
-            server_type=DiscordChannelConfig.ServerType.AOD_INTERNAL,
-            guild_id=settings.DISCORD_AOD_GUILD_ID,
+            name="Bitácora OD 2 AOD (La Nación RP OD)",
+            server_type=DiscordChannelConfig.ServerType.NACION_RP,
+            guild_id=settings.DISCORD_NACION_RP_GUILD_ID,
             delivery_mode=DiscordChannelConfig.DeliveryMode.BOT,
             channel_id=channel_id,
             is_default=True,

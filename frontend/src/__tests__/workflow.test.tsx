@@ -189,11 +189,8 @@ describe("Criminal Act live UI workflow", () => {
     fireEvent.change(screen.getByLabelText(/Motivo de éxito o fracaso/i), {
       target: { value: "ESCAPARON_PERSECUCION" },
     });
-    fireEvent.change(screen.getByLabelText(/Cuánto entrega el dealer en dinero sucio/i), {
-      target: { value: "2550000" },
-    });
-    fireEvent.change(screen.getByLabelText(/Cantidad correspondiente/i), {
-      target: { value: "20" },
+    fireEvent.change(screen.getByLabelText(/Monto total en dinero sucio/i), {
+      target: { value: "51000000" },
     });
 
     expect(screen.getByText(/51\.000\.000/)).toBeInTheDocument();
@@ -207,8 +204,8 @@ describe("Criminal Act live UI workflow", () => {
       expect.objectContaining({
         is_successful: true,
         outcome_reason: "ESCAPARON_PERSECUCION",
-        dealer_unit_payout: 2550000,
-        dealer_quantity: 20,
+        dealer_unit_payout: 51000000,
+        dealer_quantity: 1,
         dirty_money_total: 51000000,
       }),
       [],
@@ -233,7 +230,7 @@ describe("Criminal Act live UI workflow", () => {
     fireEvent.change(screen.getByLabelText(/Color del vehículo/i), {
       target: { value: "Rojo" },
     });
-    fireEvent.change(screen.getByLabelText(/Dinero sucio \(unitario\)/i), {
+    fireEvent.change(screen.getByLabelText(/Monto total en dinero sucio/i), {
       target: { value: "2990900" },
     });
 

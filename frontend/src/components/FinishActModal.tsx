@@ -56,8 +56,7 @@ export function FinishActModal({
   const [outcomeReason, setOutcomeReason] = useState<OutcomeReason>("GANARON_RINA");
   const [policeDipCount, setPoliceDipCount] = useState(0);
   const [policePnCount, setPolicePnCount] = useState(0);
-  const [dealerUnitPayout, setDealerUnitPayout] = useState(0);
-  const [dealerQuantity, setDealerQuantity] = useState(1);
+  const [dirtyMoney, setDirtyMoney] = useState(0);
   const [outcomeNotes, setOutcomeNotes] = useState("");
   const [bitacoraStyle, setBitacoraStyle] = useState<BitacoraStyle>("OFFICIAL");
   const [publishToDiscord, setPublishToDiscord] = useState(true);
@@ -99,7 +98,7 @@ export function FinishActModal({
     return () => URL.revokeObjectURL(url);
   }, [teamPhoto]);
 
-  const computedTotal = Math.max(0, dealerUnitPayout) * Math.max(0, dealerQuantity);
+  const computedTotal = Math.max(0, dirtyMoney);
 
   const handleSuccessToggle = (win: boolean) => {
     setIsSuccessful(win);
@@ -143,8 +142,8 @@ export function FinishActModal({
           outcome_notes: outcomeNotes.trim(),
           police_dip_count: Math.max(0, policeDipCount),
           police_pn_count: Math.max(0, policePnCount),
-          dealer_unit_payout: Math.max(0, dealerUnitPayout),
-          dealer_quantity: Math.max(0, dealerQuantity),
+          dealer_unit_payout: computedTotal,
+          dealer_quantity: 1,
           dirty_money_total: computedTotal,
           bitacora_style: bitacoraStyle,
           publish_to_discord: publishToDiscord,
@@ -265,41 +264,27 @@ export function FinishActModal({
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                   <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-secondary)", display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <DollarSign size={13} color="var(--amber)" />
-                    Pago del Dealer (Dinero sucio)
+                    Dinero sucio obtenido
                   </span>
                   <span className="badge badge-emerald">
-                    Total: {formatCurrency(computedTotal)}
+                    {formatCurrency(computedTotal)}
                   </span>
                 </div>
 
-                <div className="grid-2" style={{ gap: 12 }}>
-                  <div className="field">
-                    <label htmlFor="dealer-unit-payout">
-                      ¿Cuánto entrega el dealer en dinero sucio?
-                    </label>
-                    <input
-                      id="dealer-unit-payout"
-                      type="number"
-                      min={0}
-                      step={1}
-                      className="input mono"
-                      value={dealerUnitPayout}
-                      onChange={(e) => setDealerUnitPayout(Math.max(0, Number(e.target.value) || 0))}
-                      placeholder="Ej. 1994934"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="dealer-quantity">Cantidad correspondiente</label>
-                    <input
-                      id="dealer-quantity"
-                      type="number"
-                      min={0}
-                      className="input mono"
-                      value={dealerQuantity}
-                      onChange={(e) => setDealerQuantity(Math.max(0, Number(e.target.value) || 0))}
-                      placeholder="Ej. 1"
-                    />
-                  </div>
+                <div className="field">
+                  <label htmlFor="dealer-unit-payout">
+                    Monto total en dinero sucio
+                  </label>
+                  <input
+                    id="dealer-unit-payout"
+                    type="number"
+                    min={0}
+                    step={1}
+                    className="input mono"
+                    value={dirtyMoney}
+                    onChange={(e) => setDirtyMoney(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="Ej. 2990900"
+                  />
                 </div>
               </div>
             </div>

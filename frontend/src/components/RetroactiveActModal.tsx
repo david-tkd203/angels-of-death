@@ -85,8 +85,7 @@ export function RetroactiveActModal({
   const [outcomeReason, setOutcomeReason] = useState<OutcomeReason>("GANARON_RINA");
   const [policeDipCount, setPoliceDipCount] = useState(0);
   const [policePnCount, setPolicePnCount] = useState(0);
-  const [dealerUnitPayout, setDealerUnitPayout] = useState(0);
-  const [dealerQuantity, setDealerQuantity] = useState(1);
+  const [dirtyMoney, setDirtyMoney] = useState(0);
 
   const [lootItems, setLootItems] = useState<{ name: string; quantity: number }[]>([]);
   const [lootName, setLootName] = useState("");
@@ -135,7 +134,7 @@ export function RetroactiveActModal({
     return () => URL.revokeObjectURL(url);
   }, [teamPhoto]);
 
-  const computedTotal = Math.max(0, dealerUnitPayout) * Math.max(0, dealerQuantity);
+  const computedTotal = Math.max(0, dirtyMoney);
 
   const selectCrime = (name: string) => {
     setCustomMode(false);
@@ -252,8 +251,8 @@ export function RetroactiveActModal({
           outcome_notes: outcomeNotes.trim(),
           police_dip_count: Math.max(0, policeDipCount),
           police_pn_count: Math.max(0, policePnCount),
-          dealer_unit_payout: Math.max(0, dealerUnitPayout),
-          dealer_quantity: Math.max(0, dealerQuantity),
+          dealer_unit_payout: computedTotal,
+          dealer_quantity: 1,
           dirty_money_total: computedTotal,
           loot_items: lootItems,
           bitacora_style: bitacoraStyle,
@@ -677,41 +676,29 @@ export function RetroactiveActModal({
                 </div>
               </div>
 
-              {/* Dealer Payout */}
+              {/* Dirty money total (single field) */}
               <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 12 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                   <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-secondary)", display: "inline-flex", alignItems: "center", gap: 5 }}>
                     <DollarSign size={13} color="var(--amber)" />
-                    Pago del Dealer
+                    Dinero sucio obtenido
                   </span>
                   <span className="badge badge-emerald">
                     {formatCurrency(computedTotal)}
                   </span>
                 </div>
-                <div className="grid-2" style={{ gap: 10 }}>
-                  <div className="field">
-                    <label htmlFor="retro-dealer-unit">Dinero sucio (unitario)</label>
-                    <input
-                      id="retro-dealer-unit"
-                      type="number"
-                      min={0}
-                      step={1}
-                      className="input mono"
-                      value={dealerUnitPayout}
-                      onChange={(e) => setDealerUnitPayout(Math.max(0, Number(e.target.value) || 0))}
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="retro-dealer-qty">Cantidad</label>
-                    <input
-                      id="retro-dealer-qty"
-                      type="number"
-                      min={0}
-                      className="input mono"
-                      value={dealerQuantity}
-                      onChange={(e) => setDealerQuantity(Math.max(0, Number(e.target.value) || 0))}
-                    />
-                  </div>
+                <div className="field">
+                  <label htmlFor="retro-dealer-unit">Monto total en dinero sucio</label>
+                  <input
+                    id="retro-dealer-unit"
+                    type="number"
+                    min={0}
+                    step={1}
+                    className="input mono"
+                    value={dirtyMoney}
+                    onChange={(e) => setDirtyMoney(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="Ej. 2990900"
+                  />
                 </div>
               </div>
 

@@ -365,6 +365,15 @@ class MemberDirectoryView(APIView):
         )
 
 
+class DiscordBotStatusView(APIView):
+    """Live diagnostic for the AOD Discord Bot token, joined guilds, and Server Members Intent."""
+
+    permission_classes = [IsAODAdmin]
+
+    def get(self, request):
+        return Response(DiscordGuildService.diagnose_aod_bot())
+
+
 class AuditLogListView(APIView):
     """Full audit log endpoint strictly restricted to AOD Administrators."""
 

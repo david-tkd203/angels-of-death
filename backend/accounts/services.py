@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -8,8 +9,39 @@ from django.core.cache import cache
 
 DISCORD_API_BASE = "https://discord.com/api/v10"
 DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
+DISCORD_BOT_USER_AGENT = "DiscordBot (https://angels-of-death.local, 1.0)"
 AOD_MEMBERS_CACHE_KEY = "discord:aod_guild_members"
 AOD_MEMBERS_CACHE_TTL = 300
+
+
+def normalize_bot_token(raw_token: str | None) -> str:
+    """Normalizes DISCORD_BOT_TOKEN by stripping whitespace, quotes, and accidental 'Bot ' prefix."""
+    token = (raw_token or "").strip().strip('"').strip("'").strip()
+    if token.lower().startswith("bot "):
+        token = token[4:].strip()
+    return token
+
+
+def build_bot_headers(raw_token: str | None = None) -> dict[str, str]:
+    token = normalize_bot_token(
+        raw_token if raw_token is not None else settings.DISCORD_BOT_TOKEN
+    )
+    return {
+        "Authorization": f"Bot {token}",
+        "User-Agent": DISCORD_BOT_USER_AGENT,
+    }
+
+
+def _extract_discord_error(response: requests.Response) -> tuple[int | None, str]:
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            code = payload.get("code")
+            msg = str(payload.get("message") or "").strip()
+            return (int(code) if isinstance(code, int) else None), msg
+    except ValueError:
+        pass
+    return None, (response.text or "").strip()[:160]
 
 
 class DiscordOAuthError(Exception):
@@ -139,56 +171,123 @@ class DiscordGuildService:
 
     @staticmethod
     def is_bot_configured() -> bool:
-        return bool(settings.DISCORD_BOT_TOKEN and settings.DISCORD_AOD_GUILD_ID)
+        return bool(
+            normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+            and settings.DISCORD_AOD_GUILD_ID
+        )
+
+    @staticmethod
+    def _fetch_bot_guilds(headers: dict[str, str]) -> list[dict[str, str]] | None:
+        try:
+            resp = requests.get(
+                f"{DISCORD_API_BASE}/users/@me/guilds",
+                headers=headers,
+                timeout=8,
+            )
+            if not resp.ok:
+                return None
+            raw_guilds = resp.json()
+            if not isinstance(raw_guilds, list):
+                return None
+            return [
+                {
+                    "id": str(g.get("id", "")),
+                    "name": str(g.get("name", "")),
+                }
+                for g in raw_guilds
+                if isinstance(g, dict) and g.get("id")
+            ]
+        except (requests.RequestException, ValueError):
+            return None
 
     @staticmethod
     def fetch_aod_guild_members(force_refresh: bool = False) -> list[dict[str, Any]]:
-        if not DiscordGuildService.is_bot_configured():
+        token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+        if not token or not settings.DISCORD_AOD_GUILD_ID:
             raise DiscordGuildError(
-                "DISCORD_BOT_TOKEN no está configurado para consultar los integrantes del servidor AOD."
+                "DISCORD_BOT_TOKEN no está configurado en el servidor para consultar los integrantes de AOD."
             )
 
         if not force_refresh:
             cached = cache.get(AOD_MEMBERS_CACHE_KEY)
-            if cached is not None:
+            if cached:
                 return cached
 
         guild_id = settings.DISCORD_AOD_GUILD_ID
-        headers = {"Authorization": f"Bot {settings.DISCORD_BOT_TOKEN}"}
+        headers = build_bot_headers(token)
         admin_ids = set(settings.DISCORD_ADMIN_USER_IDS)
         members: list[dict[str, Any]] = []
-        after = "0"
+        after: str | None = None
 
         for _ in range(10):  # Up to 10,000 members safety cap
-            try:
-                response = requests.get(
-                    f"{DISCORD_API_BASE}/guilds/{guild_id}/members",
-                    headers=headers,
-                    params={"limit": 1000, "after": after},
-                    timeout=12,
-                )
-            except requests.RequestException as exc:
-                raise DiscordGuildError(
-                    f"No se pudo conectar con la API de Discord para obtener los integrantes: {exc}"
-                ) from exc
+            params: dict[str, Any] = {"limit": 1000}
+            if after:
+                params["after"] = after
+
+            response = None
+            for attempt in range(2):
+                try:
+                    response = requests.get(
+                        f"{DISCORD_API_BASE}/guilds/{guild_id}/members",
+                        headers=headers,
+                        params=params,
+                        timeout=12,
+                    )
+                except requests.RequestException as exc:
+                    raise DiscordGuildError(
+                        f"No se pudo conectar con la API de Discord para obtener los integrantes: {exc}"
+                    ) from exc
+
+                if response.status_code == 429 and attempt == 0:
+                    try:
+                        retry_after = float((response.json() or {}).get("retry_after", 1))
+                    except (ValueError, TypeError):
+                        retry_after = 1.0
+                    if retry_after <= 3.0:
+                        time.sleep(max(0.2, retry_after))
+                        continue
+                break
+
+            assert response is not None
 
             if response.status_code == 401:
                 raise DiscordGuildError(
-                    "El DISCORD_BOT_TOKEN es inválido o fue revocado."
+                    "El DISCORD_BOT_TOKEN es inválido o fue revocado (HTTP 401). "
+                    "Verifique que esté pegado el Token del Bot (Discord Portal → Bot → Reset Token) y no el Client Secret."
                 )
-            if response.status_code == 403:
+
+            if response.status_code in (403, 404):
+                err_code, err_msg = _extract_discord_error(response)
+                bot_guilds = DiscordGuildService._fetch_bot_guilds(headers)
+                if bot_guilds is not None:
+                    guild_ids = {g["id"] for g in bot_guilds}
+                    if guild_id not in guild_ids:
+                        found = (
+                            ", ".join(f"{g['name']} ({g['id']})" for g in bot_guilds)
+                            if bot_guilds
+                            else "ningún servidor"
+                        )
+                        raise DiscordGuildError(
+                            f"El Bot NO está dentro del servidor Angels of Death ({guild_id}). "
+                            f"Servidores donde está actualmente: {found}."
+                        )
+                    raise DiscordGuildError(
+                        f"El Bot SÍ está en el servidor AOD ({guild_id}), pero Discord bloqueó la lista de miembros "
+                        f"(HTTP {response.status_code}{f', código {err_code}' if err_code else ''}: {err_msg or 'Missing Access'}). "
+                        "Active «Server Members Intent» en Discord Developer Portal → tu App → Bot → Privileged Gateway Intents → Save Changes."
+                    )
+
+                detail = f" (HTTP {response.status_code}{f', código {err_code}' if err_code else ''}: {err_msg})" if err_msg else ""
                 raise DiscordGuildError(
-                    "El Bot no tiene permisos para listar integrantes del servidor AOD. "
-                    "Asegúrese de invitar el Bot al servidor 1572216667205804065 y activar "
-                    "«Server Members Intent» en Discord Developer Portal → Bot."
+                    f"El Bot no tiene permisos para listar integrantes del servidor AOD ({guild_id}){detail}. "
+                    "Asegúrese de invitar el Bot al servidor y activar «Server Members Intent» en Discord Developer Portal → Bot."
                 )
-            if response.status_code == 404:
-                raise DiscordGuildError(
-                    "El Bot no se encuentra dentro del servidor de Angels of Death (1572216667205804065)."
-                )
+
             if not response.ok:
+                err_code, err_msg = _extract_discord_error(response)
                 raise DiscordGuildError(
-                    f"Discord devolvió error HTTP {response.status_code} al listar integrantes."
+                    f"Discord devolvió error HTTP {response.status_code}"
+                    f"{f' (código {err_code})' if err_code else ''}: {err_msg or 'error desconocido'}."
                 )
 
             batch = response.json()
@@ -226,5 +325,81 @@ class DiscordGuildService:
             after = last_id
 
         members.sort(key=lambda item: item["display_nickname"].lower())
-        cache.set(AOD_MEMBERS_CACHE_KEY, members, AOD_MEMBERS_CACHE_TTL)
+        if members:
+            cache.set(AOD_MEMBERS_CACHE_KEY, members, AOD_MEMBERS_CACHE_TTL)
         return members
+
+    @staticmethod
+    def diagnose_aod_bot() -> dict[str, Any]:
+        """Runs a live step-by-step diagnostic of the Discord Bot token, guilds, and Server Members Intent."""
+        token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+        aod_guild_id = settings.DISCORD_AOD_GUILD_ID
+        nacion_guild_id = settings.DISCORD_NACION_RP_GUILD_ID
+
+        result: dict[str, Any] = {
+            "bot_configured": bool(token),
+            "token_valid": False,
+            "bot_user": None,
+            "aod_guild_id": aod_guild_id,
+            "nacion_rp_guild_id": nacion_guild_id,
+            "guilds": [],
+            "in_aod_guild": False,
+            "in_nacion_rp_guild": False,
+            "members_intent_ok": False,
+            "members_count": 0,
+            "sample_members": [],
+            "error": "",
+        }
+
+        if not token:
+            result["error"] = (
+                "La variable DISCORD_BOT_TOKEN está vacía en el servidor (Dokploy → Environment)."
+            )
+            return result
+
+        headers = build_bot_headers(token)
+
+        # Step 1: Validate bot token via /users/@me
+        try:
+            me_resp = requests.get(
+                f"{DISCORD_API_BASE}/users/@me",
+                headers=headers,
+                timeout=10,
+            )
+        except requests.RequestException as exc:
+            result["error"] = f"Error de red conectando con Discord API: {exc}"
+            return result
+
+        if not me_resp.ok:
+            err_code, err_msg = _extract_discord_error(me_resp)
+            result["error"] = (
+                f"DISCORD_BOT_TOKEN rechazado por Discord (HTTP {me_resp.status_code}"
+                f"{f', código {err_code}' if err_code else ''}: {err_msg or 'Unauthorized'}). "
+                "Revise que sea el Bot Token (Bot → Reset Token) y no el Client Secret."
+            )
+            return result
+
+        me_data = me_resp.json() if me_resp.content else {}
+        result["token_valid"] = True
+        result["bot_user"] = {
+            "id": str(me_data.get("id", "")),
+            "username": str(me_data.get("username", "")),
+        }
+
+        # Step 2: Check which guilds the bot is actually in
+        guilds = DiscordGuildService._fetch_bot_guilds(headers) or []
+        result["guilds"] = guilds
+        guild_ids = {g["id"] for g in guilds}
+        result["in_aod_guild"] = aod_guild_id in guild_ids
+        result["in_nacion_rp_guild"] = nacion_guild_id in guild_ids
+
+        # Step 3: Attempt to fetch AOD guild members (tests Server Members Intent)
+        try:
+            members = DiscordGuildService.fetch_aod_guild_members(force_refresh=True)
+            result["members_intent_ok"] = True
+            result["members_count"] = len(members)
+            result["sample_members"] = [m["display_nickname"] for m in members[:12]]
+        except DiscordGuildError as exc:
+            result["error"] = str(exc)
+
+        return result

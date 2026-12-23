@@ -9,6 +9,8 @@ import requests
 from django.conf import settings
 from django.utils import timezone
 
+from accounts.services import build_bot_headers, normalize_bot_token
+
 from .formatters import format_formal_bitacora
 from .models import CriminalAct, DiscordChannelConfig
 
@@ -121,7 +123,7 @@ def _send_bot_message(
     *,
     nonce: str | None = None,
 ) -> str:
-    token = settings.DISCORD_BOT_TOKEN
+    token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
     if not token:
         raise DiscordPublishError(
             "DISCORD_BOT_TOKEN no está configurado en el servidor para el envío mediante Bot."
@@ -130,7 +132,7 @@ def _send_bot_message(
         raise DiscordPublishError("El ID del canal de Discord no es válido.")
 
     url = f"{DISCORD_API_BASE}/channels/{channel_id}/messages"
-    headers = {"Authorization": f"Bot {token}"}
+    headers = build_bot_headers(token)
     payload = _build_payload(content)
     payload.pop("username", None)
     if nonce:

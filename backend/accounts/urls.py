@@ -6,6 +6,7 @@ from .views import (
     CsrfCookieView,
     CurrentUserView,
     DevLoginView,
+    DiscordBotStatusView,
     DiscordCallbackView,
     DiscordLoginView,
     LogoutView,
@@ -21,5 +22,6 @@ urlpatterns = [
     path("me/", CurrentUserView.as_view(), name="auth-me"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("members/", MemberDirectoryView.as_view(), name="auth-members"),
+    path("discord/bot-status/", DiscordBotStatusView.as_view(), name="discord-bot-status"),
     path("audit-logs/", AuditLogListView.as_view(), name="auth-audit-logs"),
 ]

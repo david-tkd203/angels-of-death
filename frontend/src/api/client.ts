@@ -6,6 +6,7 @@ import type {
   BusinessStory,
   BusinessStoryPayload,
   CriminalAct,
+  DiscordBotStatus,
   DiscordChannelConfig,
   DiscordChannelConfigPayload,
   DiscordProfile,
@@ -112,6 +113,7 @@ export const authApi = {
     request<MemberDirectoryResponse>(
       `/api/auth/members/${refresh ? "?refresh=1" : ""}`,
     ),
+  getBotStatus: () => request<DiscordBotStatus>("/api/auth/discord/bot-status/"),
   getAuditLogs: (params?: { category?: string; search?: string }) => {
     const query = new URLSearchParams();
     if (params?.category) query.set("category", params.category);

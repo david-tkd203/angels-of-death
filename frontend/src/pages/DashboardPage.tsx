@@ -617,6 +617,7 @@ export function DashboardPage() {
                 onCreateChannel={handleCreateChannel}
                 onDeleteChannel={handleDeleteChannel}
                 onTestChannel={handleTestChannel}
+                onRefreshMembers={handleRefreshMembers}
               />
             )}
 

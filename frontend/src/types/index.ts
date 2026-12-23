@@ -32,6 +32,21 @@ export interface MemberDirectoryResponse {
   warning: string;
 }
 
+export interface DiscordBotStatus {
+  bot_configured: boolean;
+  token_valid: boolean;
+  bot_user: { id: string; username: string } | null;
+  aod_guild_id: string;
+  nacion_rp_guild_id: string;
+  guilds: { id: string; name: string }[];
+  in_aod_guild: boolean;
+  in_nacion_rp_guild: boolean;
+  members_intent_ok: boolean;
+  members_count: number;
+  sample_members: string[];
+  error: string;
+}
+
 export interface LootItem {
   id: number;
   name: string;

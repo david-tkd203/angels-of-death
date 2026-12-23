@@ -508,8 +508,14 @@ export function ActForm({
             )}
 
             {membersWarning && (
-              <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 3 }}>
-                {membersWarning}
+              <div
+                className="alert-banner alert-error"
+                style={{ marginTop: 6, padding: "8px 11px", fontSize: 12 }}
+              >
+                <span style={{ display: "flex", alignItems: "flex-start", gap: 7 }}>
+                  <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{membersWarning}</span>
+                </span>
               </div>
             )}
           </div>

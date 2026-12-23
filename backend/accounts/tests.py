@@ -307,13 +307,57 @@ class DiscordAuthTests(TestCase):
         mock_resp = MagicMock()
         mock_resp.status_code = 403
         mock_resp.ok = False
-        mock_get.return_value = mock_resp
+        mock_resp.json.return_value = {"code": 50001, "message": "Missing Access"}
+        mock_guilds_resp = MagicMock()
+        mock_guilds_resp.ok = True
+        mock_guilds_resp.json.return_value = [
+            {"id": "1572216667205804065", "name": "Angels of Death MC"}
+        ]
+        mock_get.side_effect = [mock_resp, mock_guilds_resp]
 
         res = self.client.get(reverse("auth-members"), {"refresh": "1"})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["source"], "local_db")
         self.assertIn("Server Members Intent", res.data["warning"])
         self.assertEqual(len(res.data["members"]), 1)
+
+    @patch("accounts.services.requests.get")
+    @override_settings(
+        DEBUG=True,
+        ALLOW_DEV_AUTH=True,
+        DISCORD_BOT_TOKEN='  "Bot clean-token-xyz"  ',
+        DISCORD_AOD_GUILD_ID="1572216667205804065",
+    )
+    def test_bot_token_normalization_and_bot_status_diagnostic(self, mock_get):
+        cache.delete(AOD_MEMBERS_CACHE_KEY)
+        self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Azazel", "discord_id": "563180352911310853"},
+            format="json",
+        )
+
+        me_resp = MagicMock(ok=True, status_code=200, content=b'{"id":"1","username":"aod_bot"}')
+        me_resp.json.return_value = {"id": "1", "username": "aod_bot"}
+        guilds_resp = MagicMock(ok=True, status_code=200)
+        guilds_resp.json.return_value = [
+            {"id": "1572216667205804065", "name": "Angels of Death"},
+        ]
+        members_resp = MagicMock(ok=True, status_code=200)
+        members_resp.json.return_value = [
+            {"nick": "Azazel", "user": {"id": "10", "username": "azazel"}},
+            {"nick": "Penumbra", "user": {"id": "11", "username": "penumbra"}},
+        ]
+        mock_get.side_effect = [me_resp, guilds_resp, members_resp]
+
+        res = self.client.get(reverse("discord-bot-status"))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data["token_valid"])
+        self.assertTrue(res.data["in_aod_guild"])
+        self.assertTrue(res.data["members_intent_ok"])
+        self.assertEqual(res.data["members_count"], 2)
+        # Ensure 'Bot ' prefix and quotes were stripped before sending Authorization header
+        sent_auth = mock_get.call_args_list[0].kwargs["headers"]["Authorization"]
+        self.assertEqual(sent_auth, "Bot clean-token-xyz")
 
     @patch("accounts.views.DiscordOAuthService.fetch_guilds")
     @patch("accounts.views.DiscordOAuthService.fetch_user")

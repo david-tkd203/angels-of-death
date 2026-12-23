@@ -1,8 +1,10 @@
 import { useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, Plus, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Send, Trash2, Users } from "lucide-react";
 
+import { authApi } from "../api/client";
 import type {
   DeliveryMode,
+  DiscordBotStatus,
   DiscordChannelConfig,
   DiscordChannelConfigPayload,
   ServerType,
@@ -29,6 +31,7 @@ interface DiscordConfigViewProps {
   onCreateChannel: (payload: DiscordChannelConfigPayload) => Promise<void>;
   onDeleteChannel: (id: number) => Promise<void>;
   onTestChannel: (id: number) => Promise<string>;
+  onRefreshMembers?: () => Promise<void>;
 }
 
 export function DiscordConfigView({
@@ -37,7 +40,10 @@ export function DiscordConfigView({
   onCreateChannel,
   onDeleteChannel,
   onTestChannel,
+  onRefreshMembers,
 }: DiscordConfigViewProps) {
+  const [botStatus, setBotStatus] = useState<DiscordBotStatus | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
   const [name, setName] = useState("Bitácora OD 2 AOD");
   const [serverType, setServerType] = useState<ServerType>("NACION_RP");
   const [guildId, setGuildId] = useState("1491970695306149898");
@@ -89,6 +95,25 @@ export function DiscordConfigView({
     }
   };
 
+  const handleDiagnoseBot = async () => {
+    setDiagnosing(true);
+    setStatusMsg(null);
+    try {
+      const diag = await authApi.getBotStatus();
+      setBotStatus(diag);
+      if (diag.members_intent_ok && onRefreshMembers) {
+        await onRefreshMembers();
+      }
+    } catch (err) {
+      setStatusMsg({
+        type: "err",
+        text: err instanceof Error ? err.message : "No se pudo consultar el estado del Bot.",
+      });
+    } finally {
+      setDiagnosing(false);
+    }
+  };
+
   const handleTest = async (id: number) => {
     if (testingRef.current !== null) return;
     testingRef.current = id;
@@ -126,6 +151,99 @@ export function DiscordConfigView({
           </span>
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="section-block" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <div>
+              <h3 className="card-title" style={{ fontSize: 16 }}>
+                <Users size={15} color="var(--amber)" />
+                Extracción de integrantes y diagnóstico del Bot
+              </h3>
+              <p className="card-subtitle">
+                Verifica el token del Bot, los servidores donde está unido y el permiso Server Members Intent.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleDiagnoseBot}
+              disabled={diagnosing}
+            >
+              <RefreshCw size={13} />
+              {diagnosing ? "Consultando Discord..." : "Diagnosticar Bot y sincronizar"}
+            </button>
+          </div>
+
+          {botStatus && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="spec-strip">
+                <span>
+                  Token:{" "}
+                  <strong style={{ color: botStatus.token_valid ? "var(--emerald)" : "#f8b4b8" }}>
+                    {botStatus.token_valid
+                      ? `Válido (@${botStatus.bot_user?.username || "bot"})`
+                      : "Inválido / vacío"}
+                  </strong>
+                </span>
+                <span>
+                  En servidor AOD:{" "}
+                  <strong style={{ color: botStatus.in_aod_guild ? "var(--emerald)" : "#f8b4b8" }}>
+                    {botStatus.in_aod_guild ? "Sí" : "No"}
+                  </strong>
+                </span>
+                <span>
+                  Server Members Intent:{" "}
+                  <strong style={{ color: botStatus.members_intent_ok ? "var(--emerald)" : "#f8b4b8" }}>
+                    {botStatus.members_intent_ok
+                      ? `Activo (${botStatus.members_count} integrantes)`
+                      : "Bloqueado / error"}
+                  </strong>
+                </span>
+              </div>
+
+              {botStatus.guilds.length > 0 && (
+                <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                  Servidores donde está el Bot:{" "}
+                  {botStatus.guilds.map((g) => `${g.name} (${g.id})`).join(" · ")}
+                </div>
+              )}
+
+              {botStatus.error && (
+                <div className="alert-banner alert-error">
+                  <span style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                    <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>{botStatus.error}</span>
+                  </span>
+                </div>
+              )}
+
+              {botStatus.members_intent_ok && botStatus.sample_members.length > 0 && (
+                <div className="chip-row">
+                  {botStatus.sample_members.map((nick) => (
+                    <span key={nick} className="chip">
+                      {nick}
+                    </span>
+                  ))}
+                  {botStatus.members_count > botStatus.sample_members.length && (
+                    <span className="chip">
+                      +{botStatus.members_count - botStatus.sample_members.length} más
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {statusMsg && (
         <div

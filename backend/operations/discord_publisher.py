@@ -333,8 +333,10 @@ class DiscordPublisher:
     def publish_story(
         story: BusinessStory,
         *,
+        target: str = "historia",
         force_resend: bool = False,
     ) -> DiscordPublishResult:
+        target_key = "bitacora" if str(target).lower() == "bitacora" else "historia"
         claim_filters: dict = {"pk": story.pk, "discord_publishing": False}
         if not force_resend:
             claim_filters["discord_published"] = False
@@ -352,9 +354,6 @@ class DiscordPublisher:
 
         try:
             story.refresh_from_db()
-            webhook_url = (settings.DISCORD_AOD_HISTORIA_WEBHOOK_URL or "").strip()
-            channel_id = settings.DISCORD_AOD_HISTORIA_CHANNEL_ID
-
             content = format_business_story_discord(story)
             image_paths = [
                 img.image.path
@@ -362,26 +361,59 @@ class DiscordPublisher:
                 if img.image and getattr(img.image, "path", None)
             ]
             nonce = (
-                f"aod-story-{story.pk}-{int(time.time() // 30)}"
+                f"aod-st-{story.pk}-{target_key[:3]}-{int(time.time() // 30)}"
                 if force_resend
-                else f"aod-story-{story.pk}"
+                else f"aod-st-{story.pk}-{target_key[:3]}"
             )
+            title = f"Historia AOD — {story.contact_name} ({story.get_deal_type_display()})"
 
             try:
-                if webhook_url:
-                    message_id = _send_webhook(webhook_url, content, image_paths)
-                elif channel_id and is_valid_discord_snowflake(channel_id):
-                    message_id = _send_bot_message(
-                        channel_id,
-                        content,
-                        image_paths,
-                        nonce=nonce,
-                        thread_title=f"Historia AOD — {story.contact_name} ({story.get_deal_type_display()})",
-                    )
+                if target_key == "bitacora":
+                    cfg = resolve_channel_config(None)
+                    if cfg is not None:
+                        if cfg.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT:
+                            message_id = _send_bot_message(
+                                cfg.channel_id,
+                                content,
+                                image_paths,
+                                nonce=nonce,
+                                thread_title=title,
+                            )
+                        else:
+                            message_id = _send_webhook(cfg.webhook_url, content, image_paths)
+                    elif settings.DISCORD_AOD_WEBHOOK_URL:
+                        message_id = _send_webhook(
+                            settings.DISCORD_AOD_WEBHOOK_URL, content, image_paths
+                        )
+                    elif settings.DISCORD_AOD_BITACORA_CHANNEL_ID:
+                        message_id = _send_bot_message(
+                            settings.DISCORD_AOD_BITACORA_CHANNEL_ID,
+                            content,
+                            image_paths,
+                            nonce=nonce,
+                            thread_title=title,
+                        )
+                    else:
+                        raise DiscordPublishError(
+                            "No hay canal de Bitácora configurado en Discord."
+                        )
                 else:
-                    raise DiscordPublishError(
-                        "Configure DISCORD_AOD_HISTORIA_CHANNEL_ID (Bot) o DISCORD_AOD_HISTORIA_WEBHOOK_URL (Webhook)."
-                    )
+                    webhook_url = (settings.DISCORD_AOD_HISTORIA_WEBHOOK_URL or "").strip()
+                    channel_id = settings.DISCORD_AOD_HISTORIA_CHANNEL_ID
+                    if webhook_url:
+                        message_id = _send_webhook(webhook_url, content, image_paths)
+                    elif channel_id and is_valid_discord_snowflake(channel_id):
+                        message_id = _send_bot_message(
+                            channel_id,
+                            content,
+                            image_paths,
+                            nonce=nonce,
+                            thread_title=title,
+                        )
+                    else:
+                        raise DiscordPublishError(
+                            "Configure DISCORD_AOD_HISTORIA_CHANNEL_ID (Bot) o DISCORD_AOD_HISTORIA_WEBHOOK_URL (Webhook)."
+                        )
             except DiscordPublishError as exc:
                 story.discord_last_error = str(exc)
                 story.discord_publishing = False

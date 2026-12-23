@@ -290,7 +290,7 @@ describe("Criminal Act live UI workflow", () => {
         items_summary: "Aprox. 60 coca leaf",
       }),
       [photo1, photo2],
-      true,
+      "bitacora",
     );
   });
 });

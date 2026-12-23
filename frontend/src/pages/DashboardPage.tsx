@@ -372,11 +372,11 @@ export function DashboardPage() {
   const handleCreateStory = async (
     payload: BusinessStoryPayload,
     files: File[] = [],
-    publishToDiscord = true,
+    publishTarget: "historia" | "bitacora" | null = "historia",
   ) => {
     setOverlay({
-      title: publishToDiscord
-        ? "Guardando y publicando historia en Discord..."
+      title: publishTarget
+        ? `Guardando y publicando en canal ${publishTarget === "bitacora" ? "Bitácora" : "Historia"}...`
         : "Guardando historia y negocio...",
       subtitle:
         files.length > 0
@@ -389,17 +389,24 @@ export function DashboardPage() {
       for (const file of files) {
         await operationsApi.uploadStoryImage(created.id, file);
       }
-      if (publishToDiscord) {
+      if (publishTarget) {
+        const channelLabel =
+          publishTarget === "bitacora"
+            ? "Bitácora (1509715831066722544)"
+            : "Historia (1491970696446742562)";
         try {
-          const published = await operationsApi.publishStoryDiscord(created.id, false);
+          const published = await operationsApi.publishStoryDiscord(created.id, {
+            target: publishTarget,
+            force_resend: false,
+          });
           setStoryNotice({
             type: "ok",
-            text: `Historia registrada y publicada en Discord (canal 1491970696446742562${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}).`,
+            text: `Historia registrada y publicada en ${channelLabel}${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}.`,
           });
         } catch (err) {
           setStoryNotice({
             type: "err",
-            text: `Historia guardada, pero falló el envío a Discord: ${err instanceof Error ? err.message : "Error de conexión"}. Puedes reintentar desde el botón de envío.`,
+            text: `Historia guardada, pero falló el envío a ${channelLabel}: ${err instanceof Error ? err.message : "Error de conexión"}.`,
           });
         }
       } else {
@@ -418,11 +425,11 @@ export function DashboardPage() {
     id: number,
     payload: Partial<BusinessStoryPayload>,
     files: File[] = [],
-    republishToDiscord = false,
+    republishTarget: "historia" | "bitacora" | null = null,
   ) => {
     setOverlay({
-      title: republishToDiscord
-        ? "Actualizando y enviando a Discord..."
+      title: republishTarget
+        ? `Actualizando y enviando a ${republishTarget === "bitacora" ? "Bitácora" : "Historia"}...`
         : "Actualizando registro...",
       subtitle:
         files.length > 0
@@ -435,20 +442,24 @@ export function DashboardPage() {
       for (const file of files) {
         await operationsApi.uploadStoryImage(id, file);
       }
-      if (republishToDiscord) {
+      if (republishTarget) {
+        const channelLabel =
+          republishTarget === "bitacora"
+            ? "Bitácora (1509715831066722544)"
+            : "Historia (1491970696446742562)";
         try {
-          const published = await operationsApi.publishStoryDiscord(
-            id,
-            updated.discord_published,
-          );
+          const published = await operationsApi.publishStoryDiscord(id, {
+            target: republishTarget,
+            force_resend: updated.discord_published,
+          });
           setStoryNotice({
             type: "ok",
-            text: `Historia actualizada y enviada a Discord (canal 1491970696446742562${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}).`,
+            text: `Historia actualizada y enviada a ${channelLabel}${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}.`,
           });
         } catch (err) {
           setStoryNotice({
             type: "err",
-            text: `Cambios guardados, pero falló el envío a Discord: ${err instanceof Error ? err.message : "Error de conexión"}.`,
+            text: `Cambios guardados, pero falló el envío a ${channelLabel}: ${err instanceof Error ? err.message : "Error de conexión"}.`,
           });
         }
       } else {
@@ -463,23 +474,34 @@ export function DashboardPage() {
     }
   };
 
-  const handlePublishStoryDiscord = async (storyId: number, forceResend: boolean) => {
+  const handlePublishStoryDiscord = async (
+    storyId: number,
+    target: "historia" | "bitacora",
+    forceResend: boolean,
+  ) => {
+    const channelLabel =
+      target === "bitacora"
+        ? "Bitácora (1509715831066722544)"
+        : "Historia (1491970696446742562)";
     setOverlay({
-      title: forceResend ? "Reenviando historia a Discord..." : "Publicando historia en Discord...",
-      subtitle: "Enviando relato y fotografías al canal de Historia (1491970696446742562)",
+      title: `Enviando historia a ${target === "bitacora" ? "Bitácora" : "Historia"}...`,
+      subtitle: `Publicando relato y fotografías en ${channelLabel}`,
     });
     setStoryNotice(null);
     try {
-      const published = await operationsApi.publishStoryDiscord(storyId, forceResend);
+      const published = await operationsApi.publishStoryDiscord(storyId, {
+        target,
+        force_resend: forceResend,
+      });
       setStoryNotice({
         type: "ok",
-        text: `Historia enviada correctamente a Discord (canal 1491970696446742562${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}).`,
+        text: `Historia enviada correctamente a ${channelLabel}${published.discord_message_id ? ` · ID ${published.discord_message_id}` : ""}.`,
       });
       await loadAll();
     } catch (err) {
       setStoryNotice({
         type: "err",
-        text: err instanceof Error ? err.message : "No se pudo publicar la historia en Discord.",
+        text: err instanceof Error ? err.message : `No se pudo publicar en ${channelLabel}.`,
       });
       await loadAll();
     } finally {

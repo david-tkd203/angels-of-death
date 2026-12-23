@@ -764,3 +764,13 @@ class BusinessStoryTests(TestCase):
         self.assertEqual(pub_res.data["discord_message_id"], "888888888888888888")
         self.assertIn("1491970696446742562", mock_post.call_args.args[0])
         self.assertIn("files[0]", mock_post.call_args.kwargs["files"])
+
+        # Can also publish to Bitácora channel (1509715831066722544) on demand
+        with override_settings(DISCORD_AOD_BITACORA_CHANNEL_ID="1509715831066722544"):
+            pub_bitacora = self.client.post(
+                reverse("story-publish-discord", args=[story_id]),
+                {"target": "bitacora", "force_resend": True},
+                format="json",
+            )
+        self.assertEqual(pub_bitacora.status_code, 200)
+        self.assertIn("1509715831066722544", mock_post.call_args.args[0])

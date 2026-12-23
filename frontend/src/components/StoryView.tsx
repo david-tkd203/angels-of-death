@@ -63,6 +63,8 @@ function formatStoryForCopy(story: BusinessStory): string {
   return lines.join("\n");
 }
 
+type StoryDiscordTarget = "historia" | "bitacora";
+
 interface StoryViewProps {
   stories: BusinessStory[];
   defaultNickname: string;
@@ -70,17 +72,21 @@ interface StoryViewProps {
   onCreateStory: (
     payload: BusinessStoryPayload,
     files: File[],
-    publishToDiscord: boolean,
+    publishTarget: StoryDiscordTarget | null,
   ) => Promise<void>;
   onUpdateStory: (
     id: number,
     payload: Partial<BusinessStoryPayload>,
     files: File[],
-    republishToDiscord: boolean,
+    republishTarget: StoryDiscordTarget | null,
   ) => Promise<void>;
   onDeleteStory: (id: number) => Promise<void>;
   onDeleteStoryImage?: (storyId: number, imageId: number) => Promise<void>;
-  onPublishStoryDiscord?: (storyId: number, forceResend: boolean) => Promise<void>;
+  onPublishStoryDiscord?: (
+    storyId: number,
+    target: StoryDiscordTarget,
+    forceResend: boolean,
+  ) => Promise<void>;
 }
 
 export function StoryView({
@@ -122,6 +128,7 @@ export function StoryView({
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [publishToDiscord, setPublishToDiscord] = useState(true);
+  const [publishTarget, setPublishTarget] = useState<StoryDiscordTarget>("bitacora");
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,12 +198,16 @@ export function StoryView({
     }
   };
 
-  const handleRetryPublish = async (story: BusinessStory) => {
+  const handleRetryPublish = async (
+    story: BusinessStory,
+    target: StoryDiscordTarget,
+  ) => {
     if (!onPublishStoryDiscord || publishingRef.current !== null) return;
+    const targetName = target === "bitacora" ? "Bitácora" : "Historia";
     if (
       story.discord_published &&
       !window.confirm(
-        "Esta historia ya fue enviada a Discord. ¿Desea reenviarla nuevamente al canal de Historia?",
+        `Esta historia ya fue enviada a Discord. ¿Desea enviarla al canal de ${targetName}?`,
       )
     ) {
       return;
@@ -204,7 +215,7 @@ export function StoryView({
     publishingRef.current = story.id;
     setPublishingId(story.id);
     try {
-      await onPublishStoryDiscord(story.id, story.discord_published);
+      await onPublishStoryDiscord(story.id, target, story.discord_published);
     } finally {
       publishingRef.current = null;
       setPublishingId(null);
@@ -242,13 +253,17 @@ export function StoryView({
       occurred_at: occurredAt || null,
     };
 
+    const resolvedTarget: StoryDiscordTarget | null = publishToDiscord
+      ? publishTarget
+      : null;
+
     submittingRef.current = true;
     setSubmitting(true);
     try {
       if (editingStory) {
-        await onUpdateStory(editingStory.id, payload, photoFiles, publishToDiscord);
+        await onUpdateStory(editingStory.id, payload, photoFiles, resolvedTarget);
       } else {
-        await onCreateStory(payload, photoFiles, publishToDiscord);
+        await onCreateStory(payload, photoFiles, resolvedTarget);
       }
       setPhotoFiles([]);
       setShowModal(false);
@@ -467,26 +482,28 @@ export function StoryView({
                       )}
 
                       {onPublishStoryDiscord && (
-                        <button
-                          type="button"
-                          className="btn btn-discord btn-sm"
-                          disabled={isBusy}
-                          onClick={() => handleRetryPublish(story)}
-                          title="Enviar o reintentar envío al canal de Historia en Discord (1491970696446742562)"
-                        >
-                          {story.discord_published ? (
-                            <RotateCw size={12} />
-                          ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-discord btn-sm"
+                            disabled={isBusy}
+                            onClick={() => handleRetryPublish(story, "historia")}
+                            title="Enviar al canal de Historia (1491970696446742562)"
+                          >
+                            {story.discord_published ? <RotateCw size={12} /> : <Send size={12} />}
+                            {isBusy ? "Enviando..." : "A Historia"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-amber btn-sm"
+                            disabled={isBusy}
+                            onClick={() => handleRetryPublish(story, "bitacora")}
+                            title="Enviar al canal de Bitácora (1509715831066722544)"
+                          >
                             <Send size={12} />
-                          )}
-                          {isBusy
-                            ? "Enviando..."
-                            : story.discord_published
-                              ? "Reenviar"
-                              : story.discord_last_error
-                                ? "Reintentar Discord"
-                                : "Enviar a Discord"}
-                        </button>
+                            A Bitácora
+                          </button>
+                        </>
                       )}
 
                       <button
@@ -594,19 +611,26 @@ export function StoryView({
                           </button>
                         )}
                         {onPublishStoryDiscord && (
-                          <button
-                            type="button"
-                            className="btn btn-discord btn-sm"
-                            disabled={isBusy}
-                            onClick={() => handleRetryPublish(story)}
-                          >
-                            <RotateCw size={13} />
-                            {isBusy
-                              ? "Enviando..."
-                              : story.discord_published
-                                ? "Reenviar a Discord"
-                                : "Reintentar envío a Discord"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-discord btn-sm"
+                              disabled={isBusy}
+                              onClick={() => handleRetryPublish(story, "historia")}
+                            >
+                              <RotateCw size={13} />
+                              {isBusy ? "Enviando..." : "Enviar a Historia"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-amber btn-sm"
+                              disabled={isBusy}
+                              onClick={() => handleRetryPublish(story, "bitacora")}
+                            >
+                              <Send size={13} />
+                              Enviar a Bitácora
+                            </button>
+                          </>
                         )}
                         {story.can_edit && (
                           <button
@@ -924,21 +948,28 @@ export function StoryView({
             </div>
 
             <div className="modal-foot">
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-primary)", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={publishToDiscord}
-                  onChange={(e) => setPublishToDiscord(e.target.checked)}
-                />
-                <span>
-                  {editingStory
-                    ? "Enviar / reenviar a Discord al guardar"
-                    : "Publicar en canal de Historia de Discord"}{" "}
-                  <span className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
-                    (1491970696446742562)
-                  </span>
-                </span>
-              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5, color: "var(--text-primary)", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={publishToDiscord}
+                    onChange={(e) => setPublishToDiscord(e.target.checked)}
+                  />
+                  <span>{editingStory ? "Enviar a Discord:" : "Publicar en:"}</span>
+                </label>
+                {publishToDiscord && (
+                  <select
+                    className="select"
+                    value={publishTarget}
+                    onChange={(e) => setPublishTarget(e.target.value as StoryDiscordTarget)}
+                    style={{ width: "auto", padding: "5px 10px", fontSize: 12 }}
+                    aria-label="Canal destino de Discord para la historia"
+                  >
+                    <option value="bitacora">Canal Bitácora (1509715831066722544)</option>
+                    <option value="historia">Canal Historia (1491970696446742562)</option>
+                  </select>
+                )}
+              </div>
 
               <div style={{ display: "flex", gap: 10 }}>
                 <button

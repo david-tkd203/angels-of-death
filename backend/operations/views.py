@@ -812,14 +812,16 @@ class PublishBusinessStoryDiscordView(APIView):
             BusinessStory.objects.prefetch_related("images"),
             pk=story_id,
         )
+        raw_target = str(request.data.get("target", "historia")).strip().lower()
+        target = "bitacora" if raw_target == "bitacora" else "historia"
         force_resend = bool(request.data.get("force_resend", False))
         if force_resend:
-            lock_key = f"discord:story_cooldown:{story.pk}"
+            lock_key = f"discord:story_cooldown:{story.pk}:{target}"
             if not cache.add(lock_key, True, timeout=10):
                 return Response(
                     {
                         "detail": (
-                            "Esta historia ya fue enviada hace unos segundos. "
+                            "Esta historia ya fue enviada a ese canal hace unos segundos. "
                             "Espere 10 segundos antes de reenviar."
                         ),
                         "story": BusinessStorySerializer(
@@ -830,27 +832,32 @@ class PublishBusinessStoryDiscordView(APIView):
                 )
 
         try:
-            result = DiscordPublisher.publish_story(story, force_resend=force_resend)
+            result = DiscordPublisher.publish_story(
+                story,
+                target=target,
+                force_resend=force_resend,
+            )
             if not result.skipped_duplicate:
                 record_audit(
                     action="STORY_DISCORD_PUBLISHED",
-                    summary=f"Historia #{story.pk} ({story.contact_name}) {'reenviada' if force_resend else 'publicada'} en Discord.",
+                    summary=f"Historia #{story.pk} ({story.contact_name}) {'reenviada' if force_resend else 'publicada'} en canal {target.upper()} de Discord.",
                     request=request,
                     target_type="business_story",
                     target_id=story.pk,
                     metadata={
                         "message_id": result.message_id,
+                        "target": target,
                         "force_resend": force_resend,
                     },
                 )
         except DiscordPublishError as exc:
             record_audit(
                 action="STORY_DISCORD_PUBLISH_FAILED",
-                summary=f"Fallo al publicar historia #{story.pk} en Discord.",
+                summary=f"Fallo al publicar historia #{story.pk} en canal {target.upper()} de Discord.",
                 request=request,
                 target_type="business_story",
                 target_id=story.pk,
-                metadata={"error": str(exc)[:250]},
+                metadata={"target": target, "error": str(exc)[:250]},
             )
             return Response(
                 {

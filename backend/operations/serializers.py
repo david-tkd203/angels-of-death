@@ -1,7 +1,13 @@
 from rest_framework import serializers
 
 from .discord_publisher import is_valid_discord_snowflake, is_valid_discord_webhook_url
-from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
+from .models import (
+    ActEvidenceImage,
+    BusinessStory,
+    CriminalAct,
+    DiscordChannelConfig,
+    LootItem,
+)
 
 
 class LootItemSerializer(serializers.ModelSerializer):
@@ -325,3 +331,70 @@ class RetroactiveCriminalActSerializer(serializers.Serializer):
         if len(nicknames) > attrs.get("participant_count", 1):
             attrs["participant_count"] = len(nicknames)
         return attrs
+
+
+class BusinessStorySerializer(serializers.ModelSerializer):
+    deal_type_label = serializers.CharField(source="get_deal_type_display", read_only=True)
+    trust_level_label = serializers.CharField(source="get_trust_level_display", read_only=True)
+    can_edit = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BusinessStory
+        fields = [
+            "id",
+            "member_nickname",
+            "contact_name",
+            "contact_phone",
+            "contact_affiliation",
+            "deal_type",
+            "deal_type_label",
+            "items_summary",
+            "approx_amount",
+            "story_text",
+            "trust_level",
+            "trust_level_label",
+            "occurred_at",
+            "can_edit",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "deal_type_label",
+            "trust_level_label",
+            "can_edit",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_can_edit(self, obj: BusinessStory) -> bool:
+        request = self.context.get("request")
+        if not request or not request.user or not request.user.is_authenticated:
+            return False
+        profile = getattr(request.user, "discord_profile", None)
+        is_admin = bool(profile and profile.is_aod_admin) or request.user.is_staff
+        return is_admin or obj.created_by_id == request.user.id
+
+    def validate_contact_name(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Debe indicar un nombre o apodo de referencia para el contacto."
+            )
+        return cleaned
+
+    def validate_items_summary(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Indique qué se vendió o negoció aproximadamente."
+            )
+        return cleaned
+
+    def validate_story_text(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Relate brevemente la historia o contexto del negocio."
+            )
+        return cleaned

@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
+from .models import (
+    ActEvidenceImage,
+    BusinessStory,
+    CriminalAct,
+    DiscordChannelConfig,
+    LootItem,
+)
 
 
 class LootItemInline(admin.TabularInline):
@@ -42,3 +48,18 @@ class DiscordChannelConfigAdmin(admin.ModelAdmin):
         "is_active",
     )
     list_filter = ("server_type", "delivery_mode", "is_active")
+
+
+@admin.register(BusinessStory)
+class BusinessStoryAdmin(admin.ModelAdmin):
+    list_display = (
+        "contact_name",
+        "contact_phone",
+        "deal_type",
+        "trust_level",
+        "member_nickname",
+        "occurred_at",
+        "created_at",
+    )
+    list_filter = ("deal_type", "trust_level")
+    search_fields = ("contact_name", "contact_phone", "member_nickname", "items_summary", "story_text")

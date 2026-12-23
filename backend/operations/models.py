@@ -184,3 +184,51 @@ class ActEvidenceImage(models.Model):
 
     def __str__(self) -> str:
         return f"Evidence #{self.pk} for Act #{self.act_id}"
+
+
+class BusinessStory(models.Model):
+    class DealType(models.TextChoices):
+        VENTA = "VENTA", "Venta"
+        COMPRA = "COMPRA", "Compra"
+        INTERCAMBIO = "INTERCAMBIO", "Intercambio"
+        CONTACTO = "CONTACTO", "Contacto / Vínculo"
+        RELATO = "RELATO", "Historia / Antecedente"
+
+    class TrustLevel(models.TextChoices):
+        CONFIABLE = "CONFIABLE", "Confiable"
+        NEUTRAL = "NEUTRAL", "En observación"
+        PRECAUCION = "PRECAUCION", "Precaución / Riesgo"
+
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="business_stories",
+    )
+    member_nickname = models.CharField(max_length=120)
+    contact_name = models.CharField(max_length=140)
+    contact_phone = models.CharField(max_length=40, blank=True, default="")
+    contact_affiliation = models.CharField(max_length=120, blank=True, default="")
+    deal_type = models.CharField(
+        max_length=20,
+        choices=DealType.choices,
+        default=DealType.VENTA,
+    )
+    items_summary = models.TextField()
+    approx_amount = models.CharField(max_length=100, blank=True, default="")
+    story_text = models.TextField()
+    trust_level = models.CharField(
+        max_length=20,
+        choices=TrustLevel.choices,
+        default=TrustLevel.NEUTRAL,
+    )
+    occurred_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.contact_name} ({self.get_deal_type_display()}) — {self.member_nickname}"

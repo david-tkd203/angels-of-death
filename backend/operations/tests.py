@@ -529,3 +529,94 @@ class DiscordPublishingAndConfigTests(TestCase):
         )
         self.assertEqual(res.status_code, 200)
         self.assertEqual(mock_post.call_count, 0)
+
+
+class BusinessStoryTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username="discord_563180352911310853",
+            is_staff=True,
+        )
+        DiscordProfile.objects.create(
+            user=self.admin_user,
+            discord_id="563180352911310853",
+            discord_username="aod_leader",
+            nickname="Azazel",
+            is_aod_member=True,
+            is_aod_admin=True,
+        )
+        self.member_a = User.objects.create_user(username="discord_111111111111111111")
+        DiscordProfile.objects.create(
+            user=self.member_a,
+            discord_id="111111111111111111",
+            discord_username="penumbra",
+            nickname="Penumbra",
+            is_aod_member=True,
+            is_aod_admin=False,
+        )
+        self.member_b = User.objects.create_user(username="discord_222222222222222222")
+        DiscordProfile.objects.create(
+            user=self.member_b,
+            discord_id="222222222222222222",
+            discord_username="clona",
+            nickname="Clona",
+            is_aod_member=True,
+            is_aod_admin=False,
+        )
+        self.client = APIClient()
+
+    def test_create_search_and_permission_guards_on_business_stories(self):
+        self.client.force_authenticate(user=self.member_a)
+        create_res = self.client.post(
+            reverse("story-list"),
+            {
+                "contact_name": "El Turco",
+                "contact_phone": "",  # Optional phone allowed
+                "contact_affiliation": "Independiente",
+                "deal_type": "VENTA",
+                "items_summary": "Aprox. 80 de coca leaf y 1 pistola",
+                "approx_amount": "$2.200.000",
+                "story_text": "Se realizó el trato en zona norte sin novedades. Buen trato y discreto.",
+                "trust_level": "CONFIABLE",
+            },
+            format="json",
+        )
+        self.assertEqual(create_res.status_code, 201)
+        story_id = create_res.data["id"]
+        self.assertEqual(create_res.data["member_nickname"], "Penumbra")
+        self.assertEqual(create_res.data["contact_phone"], "")
+
+        # Search by contact or sold items
+        search_res = self.client.get(reverse("story-list"), {"search": "coca leaf"})
+        self.assertEqual(search_res.status_code, 200)
+        self.assertEqual(len(search_res.data), 1)
+
+        # Other non-admin member can view but cannot edit or delete
+        self.client.force_authenticate(user=self.member_b)
+        self.assertEqual(
+            self.client.patch(
+                reverse("story-detail", args=[story_id]),
+                {"contact_phone": "555-0199"},
+                format="json",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.delete(reverse("story-detail", args=[story_id])).status_code,
+            403,
+        )
+
+        # Author can update optional phone number
+        self.client.force_authenticate(user=self.member_a)
+        patch_res = self.client.patch(
+            reverse("story-detail", args=[story_id]),
+            {"contact_phone": "555-8821"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data["contact_phone"], "555-8821")
+
+        # Admin can delete
+        self.client.force_authenticate(user=self.admin_user)
+        del_res = self.client.delete(reverse("story-detail", args=[story_id]))
+        self.assertEqual(del_res.status_code, 204)

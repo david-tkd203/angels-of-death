@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.core.cache import cache
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -19,9 +19,16 @@ from .discord_publisher import (
     resolve_channel_config,
 )
 from .formatters import format_alert_133, format_entorno, format_formal_bitacora
-from .models import ActEvidenceImage, CriminalAct, DiscordChannelConfig, LootItem
+from .models import (
+    ActEvidenceImage,
+    BusinessStory,
+    CriminalAct,
+    DiscordChannelConfig,
+    LootItem,
+)
 from .serializers import (
     ActEvidenceImageSerializer,
+    BusinessStorySerializer,
     CriminalActSerializer,
     DiscordChannelConfigSerializer,
     FinishCriminalActSerializer,
@@ -634,3 +641,121 @@ class DiscordChannelTestView(APIView):
                 "message_id": message_id,
             }
         )
+
+
+class BusinessStoryListCreateView(APIView):
+    permission_classes = [IsAODMember]
+
+    def get(self, request):
+        queryset = BusinessStory.objects.select_related("created_by")
+
+        deal_type = request.query_params.get("deal_type", "").strip()
+        if deal_type:
+            queryset = queryset.filter(deal_type=deal_type)
+
+        trust_level = request.query_params.get("trust_level", "").strip()
+        if trust_level:
+            queryset = queryset.filter(trust_level=trust_level)
+
+        search = request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(contact_name__icontains=search)
+                | Q(contact_phone__icontains=search)
+                | Q(contact_affiliation__icontains=search)
+                | Q(member_nickname__icontains=search)
+                | Q(items_summary__icontains=search)
+                | Q(story_text__icontains=search)
+            )
+
+        serializer = BusinessStorySerializer(
+            queryset[:200],
+            many=True,
+            context={"request": request},
+        )
+        return Response(serializer.data)
+
+    def post(self, request):
+        data = request.data.copy()
+        if not str(data.get("member_nickname", "")).strip():
+            profile = getattr(request.user, "discord_profile", None)
+            data["member_nickname"] = (
+                profile.display_nickname if profile else request.user.username
+            )
+
+        serializer = BusinessStorySerializer(
+            data=data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        story = serializer.save(created_by=request.user)
+
+        record_audit(
+            action="STORY_CREATED",
+            summary=f"Registro de historia/negocio con {story.contact_name} ({story.get_deal_type_display()}) por {story.member_nickname}.",
+            request=request,
+            target_type="business_story",
+            target_id=story.pk,
+            metadata={
+                "contact_name": story.contact_name,
+                "deal_type": story.deal_type,
+                "trust_level": story.trust_level,
+            },
+        )
+        return Response(
+            BusinessStorySerializer(story, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class BusinessStoryDetailView(APIView):
+    permission_classes = [IsAODMember]
+
+    @staticmethod
+    def _can_modify(user, story: BusinessStory) -> bool:
+        profile = getattr(user, "discord_profile", None)
+        is_admin = bool(profile and profile.is_aod_admin) or user.is_staff
+        return is_admin or story.created_by_id == user.id
+
+    def patch(self, request, pk: int):
+        story = get_object_or_404(BusinessStory, pk=pk)
+        if not self._can_modify(request.user, story):
+            return Response(
+                {"detail": "Solo el autor o un administrador puede editar este registro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        serializer = BusinessStorySerializer(
+            story,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        record_audit(
+            action="STORY_UPDATED",
+            summary=f"Actualización de historia/negocio #{story.pk} ({story.contact_name}).",
+            request=request,
+            target_type="business_story",
+            target_id=story.pk,
+        )
+        return Response(serializer.data)
+
+    def delete(self, request, pk: int):
+        story = get_object_or_404(BusinessStory, pk=pk)
+        if not self._can_modify(request.user, story):
+            return Response(
+                {"detail": "Solo el autor o un administrador puede eliminar este registro."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        story_id = story.pk
+        contact = story.contact_name
+        story.delete()
+        record_audit(
+            action="STORY_DELETED",
+            summary=f"Eliminación de historia/negocio #{story_id} ({contact}).",
+            request=request,
+            target_type="business_story",
+            target_id=story_id,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)

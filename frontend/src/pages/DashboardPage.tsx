@@ -6,6 +6,7 @@ import {
   FileSearch,
   History,
   LogOut,
+  ScrollText,
   Settings,
   ShieldCheck,
 } from "lucide-react";
@@ -25,9 +26,12 @@ import { LiveOperationPanel } from "../components/LiveOperationPanel";
 import { LoadingModal } from "../components/LoadingModal";
 import { NormativaView } from "../components/NormativaView";
 import { RetroactiveActModal } from "../components/RetroactiveActModal";
+import { StoryView } from "../components/StoryView";
 import { useAuth } from "../context/AuthContext";
 import type {
   BitacoraStyle,
+  BusinessStory,
+  BusinessStoryPayload,
   CriminalAct,
   DiscordChannelConfig,
   DiscordChannelConfigPayload,
@@ -38,7 +42,7 @@ import type {
   StartActPayload,
 } from "../types";
 
-type TabKey = "operation" | "history" | "normativa" | "discord" | "audit";
+type TabKey = "operation" | "history" | "stories" | "normativa" | "discord" | "audit";
 
 interface LoadingOverlayState {
   title: string;
@@ -56,6 +60,7 @@ export function DashboardPage() {
   const [acts, setActs] = useState<CriminalAct[]>([]);
   const [stats, setStats] = useState<OperationsStats | null>(null);
   const [channels, setChannels] = useState<DiscordChannelConfig[]>([]);
+  const [stories, setStories] = useState<BusinessStory[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [membersSource, setMembersSource] = useState<"discord_guild" | "local_db">("local_db");
   const [membersWarning, setMembersWarning] = useState("");
@@ -68,17 +73,19 @@ export function DashboardPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [activeRes, listRes, statsRes, chRes, memRes] = await Promise.all([
+      const [activeRes, listRes, statsRes, chRes, memRes, storyRes] = await Promise.all([
         operationsApi.getActiveAct(),
         operationsApi.listActs(),
         operationsApi.getStats(),
         operationsApi.listDiscordChannels(),
         authApi.getMembers(),
+        operationsApi.listStories(),
       ]);
       setActiveAct(activeRes.active_act);
       setActs(listRes);
       setStats(statsRes);
       setChannels(chRes);
+      setStories(storyRes);
       setMembers(memRes.members);
       setMembersSource(memRes.source);
       setMembersWarning(memRes.warning);
@@ -307,6 +314,39 @@ export function DashboardPage() {
     }
   };
 
+  const handleCreateStory = async (payload: BusinessStoryPayload) => {
+    setOverlay({ title: "Guardando historia y negocio..." });
+    try {
+      await operationsApi.createStory(payload);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleUpdateStory = async (
+    id: number,
+    payload: Partial<BusinessStoryPayload>,
+  ) => {
+    setOverlay({ title: "Actualizando registro..." });
+    try {
+      await operationsApi.updateStory(id, payload);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleDeleteStory = async (id: number) => {
+    setOverlay({ title: "Eliminando registro..." });
+    try {
+      await operationsApi.deleteStory(id);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
   return (
     <div className="app-shell">
       <LoadingModal
@@ -344,6 +384,14 @@ export function DashboardPage() {
             >
               <History size={14} />
               Historial ({stats?.total_completed ?? 0})
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${tab === "stories" ? "active" : ""}`}
+              onClick={() => setTab("stories")}
+            >
+              <ScrollText size={14} />
+              Historia ({stories.length})
             </button>
             <button
               type="button"
@@ -463,6 +511,16 @@ export function DashboardPage() {
                 }
                 onDeleteAct={handleDeleteAct}
                 onOpenRetroactiveModal={() => setShowRetroactiveModal(true)}
+              />
+            )}
+
+            {tab === "stories" && (
+              <StoryView
+                stories={stories}
+                defaultNickname={user?.display_nickname || ""}
+                onCreateStory={handleCreateStory}
+                onUpdateStory={handleUpdateStory}
+                onDeleteStory={handleDeleteStory}
               />
             )}
 

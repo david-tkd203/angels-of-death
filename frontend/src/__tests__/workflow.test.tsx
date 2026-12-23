@@ -5,6 +5,7 @@ import { ActForm } from "../components/ActForm";
 import { FinishActModal } from "../components/FinishActModal";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
 import { RetroactiveActModal } from "../components/RetroactiveActModal";
+import { StoryView } from "../components/StoryView";
 import type { CriminalAct } from "../types";
 import {
   buildEntornoPreview,
@@ -245,6 +246,40 @@ describe("Criminal Act live UI workflow", () => {
         { file: lootFile, caption: "Botín obtenido" },
         { file: teamFile, caption: "Equipo participante" },
       ],
+    );
+  });
+
+  it("allows recording a business story with contact name, approximate sale, and optional phone", async () => {
+    const onCreateStory = vi.fn().mockResolvedValue(undefined);
+    render(
+      <StoryView
+        stories={[]}
+        defaultNickname="Azazel"
+        onCreateStory={onCreateStory}
+        onUpdateStory={vi.fn().mockResolvedValue(undefined)}
+        onDeleteStory={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Contar historia \/ negocio/i }));
+    fireEvent.change(screen.getByLabelText(/Nombre o apodo de la persona/i), {
+      target: { value: "El Turco" },
+    });
+    fireEvent.change(screen.getByLabelText(/Qué vendió o negoció aproximadamente/i), {
+      target: { value: "Aprox. 60 coca leaf" },
+    });
+    fireEvent.change(screen.getByLabelText(/Historia \/ relato detallado/i), {
+      target: { value: "Trato rápido en zona norte, sin incidentes." },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Registrar historia/i }));
+    await waitFor(() => expect(onCreateStory).toHaveBeenCalledTimes(1));
+    expect(onCreateStory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contact_name: "El Turco",
+        contact_phone: "",
+        items_summary: "Aprox. 60 coca leaf",
+      }),
     );
   });
 });

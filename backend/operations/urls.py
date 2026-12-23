@@ -2,6 +2,8 @@ from django.urls import path
 
 from .views import (
     ActiveCriminalActView,
+    BusinessStoryDetailView,
+    BusinessStoryListCreateView,
     CriminalActDetailView,
     CriminalActListCreateView,
     DiscordChannelConfigDetailView,
@@ -73,5 +75,15 @@ urlpatterns = [
         "discord-channels/<int:pk>/test/",
         DiscordChannelTestView.as_view(),
         name="discord-channel-test",
+    ),
+    path(
+        "stories/",
+        BusinessStoryListCreateView.as_view(),
+        name="story-list",
+    ),
+    path(
+        "stories/<int:pk>/",
+        BusinessStoryDetailView.as_view(),
+        name="story-detail",
     ),
 ]

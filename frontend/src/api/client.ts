@@ -3,6 +3,8 @@ import type {
   AuditLogResponse,
   AuthConfig,
   BitacoraStyle,
+  BusinessStory,
+  BusinessStoryPayload,
   CriminalAct,
   DiscordChannelConfig,
   DiscordChannelConfigPayload,
@@ -216,4 +218,24 @@ export const operationsApi = {
       `/api/operations/discord-channels/${id}/test/`,
       { method: "POST" },
     ),
+  listStories: (params?: { search?: string; deal_type?: string; trust_level?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.search) query.set("search", params.search);
+    if (params?.deal_type) query.set("deal_type", params.deal_type);
+    if (params?.trust_level) query.set("trust_level", params.trust_level);
+    const qs = query.toString();
+    return request<BusinessStory[]>(`/api/operations/stories/${qs ? `?${qs}` : ""}`);
+  },
+  createStory: (payload: BusinessStoryPayload) =>
+    request<BusinessStory>("/api/operations/stories/", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateStory: (id: number, payload: Partial<BusinessStoryPayload>) =>
+    request<BusinessStory>(`/api/operations/stories/${id}/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteStory: (id: number) =>
+    request<void>(`/api/operations/stories/${id}/`, { method: "DELETE" }),
 };

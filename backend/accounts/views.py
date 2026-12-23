@@ -377,7 +377,9 @@ class AuditLogListView(APIView):
         if category == "discord":
             queryset = queryset.filter(action__startswith="DISCORD_")
         elif category == "operations":
-            queryset = queryset.filter(action__startswith="ACT_")
+            queryset = queryset.filter(
+                Q(action__startswith="ACT_") | Q(action__startswith="STORY_")
+            )
         elif category == "auth":
             queryset = queryset.filter(
                 Q(action__startswith="AUTH_") | Q(action__startswith="PROFILE_")

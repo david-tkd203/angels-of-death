@@ -203,3 +203,38 @@ export interface AuditLogResponse {
   total: number;
   logs: AuditLogEntry[];
 }
+
+export type DealType = "VENTA" | "COMPRA" | "INTERCAMBIO" | "CONTACTO" | "RELATO";
+export type TrustLevel = "CONFIABLE" | "NEUTRAL" | "PRECAUCION";
+
+export interface BusinessStory {
+  id: number;
+  member_nickname: string;
+  contact_name: string;
+  contact_phone: string;
+  contact_affiliation: string;
+  deal_type: DealType;
+  deal_type_label: string;
+  items_summary: string;
+  approx_amount: string;
+  story_text: string;
+  trust_level: TrustLevel;
+  trust_level_label: string;
+  occurred_at: string | null;
+  can_edit: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BusinessStoryPayload {
+  member_nickname?: string;
+  contact_name: string;
+  contact_phone?: string;
+  contact_affiliation?: string;
+  deal_type: DealType;
+  items_summary: string;
+  approx_amount?: string;
+  story_text: string;
+  trust_level: TrustLevel;
+  occurred_at?: string | null;
+}

@@ -81,6 +81,23 @@ Abre `http://localhost:5173`. Mientras no cargues credenciales de Discord OAuth2
 
 ---
 
+## Despliegue en servidor con Docker Compose
+
+1. Copia la plantilla de producción y completa tus variables reales (dominio, `DJANGO_SECRET_KEY`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`):
+   ```bash
+   cp backend/.env.production.example backend/.env
+   ```
+2. Levanta los contenedores (Django + Gunicorn en `backend`, React + Nginx en `frontend` con volúmenes persistentes para SQLite, `/media` y `/static`):
+   ```bash
+   docker compose up -d --build
+   ```
+3. Si necesitas exponer otro puerto (por ejemplo `8080` detrás de Nginx/Caddy/Traefik en el host):
+   ```bash
+   APP_PORT=8080 docker compose up -d --build
+   ```
+
+---
+
 ## Pruebas automatizadas
 
 ```powershell

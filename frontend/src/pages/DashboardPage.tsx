@@ -16,7 +16,10 @@ import { AodLogo } from "../components/AodLogo";
 import { AuditLogView } from "../components/AuditLogView";
 import { BitacoraPreview } from "../components/BitacoraPreview";
 import { DiscordConfigView } from "../components/DiscordConfigView";
-import { FinishActModal } from "../components/FinishActModal";
+import {
+  FinishActModal,
+  type EvidenceUploadEntry,
+} from "../components/FinishActModal";
 import { HistoryView } from "../components/HistoryView";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
 import { LoadingModal } from "../components/LoadingModal";
@@ -156,20 +159,23 @@ export function DashboardPage() {
     setActiveAct(updated);
   };
 
-  const handleConfirmFinish = async (payload: FinishActPayload, files: File[]) => {
+  const handleConfirmFinish = async (
+    payload: FinishActPayload,
+    evidences: EvidenceUploadEntry[],
+  ) => {
     if (!activeAct) return;
     setOverlay({
       title: payload.publish_to_discord
         ? "Generando y publicando bitácora..."
         : "Finalizando procedimiento...",
       subtitle:
-        files.length > 0
-          ? `Subiendo ${files.length} imagen(es) de evidencia y cerrando registro`
+        evidences.length > 0
+          ? `Subiendo ${evidences.length} imagen(es) de evidencia y cerrando registro`
           : "Guardando bitácora oficial de Angels of Death MC",
     });
     try {
-      for (const file of files) {
-        await operationsApi.uploadEvidence(activeAct.id, file);
+      for (const entry of evidences) {
+        await operationsApi.uploadEvidence(activeAct.id, entry.file, entry.caption);
       }
       const finished = await operationsApi.finishAct(activeAct.id, payload);
       setShowFinishModal(false);

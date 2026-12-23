@@ -159,9 +159,23 @@ export function BitacoraPreview({
                   href={ev.image_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="evidence-thumb"
+                  style={{ textDecoration: "none", color: "inherit" }}
                 >
-                  <img src={ev.image_url} alt={ev.caption || "Evidencia AOD"} />
+                  <div className="evidence-thumb">
+                    <img src={ev.image_url} alt={ev.caption || "Evidencia AOD"} />
+                  </div>
+                  {ev.caption && (
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: "var(--text-muted)",
+                        marginTop: 4,
+                        textAlign: "center",
+                      }}
+                    >
+                      {ev.caption}
+                    </div>
+                  )}
                 </a>
               ))}
             </div>

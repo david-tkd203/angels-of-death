@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
+  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -10,6 +11,7 @@ import {
   Minus,
   Plus,
   Trash2,
+  Video,
 } from "lucide-react";
 
 import { findEstablishedRobbery } from "../data/robberyRules";
@@ -192,16 +194,36 @@ export function LiveOperationPanel({
           }}
         >
           <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
-            Entorno inicial
+            Entorno inicial y captura rápida
           </span>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => copyText("entorno", act.entorno_text)}
-          >
-            {copiedKey === "entorno" ? <Check size={13} /> : <Copy size={13} />}
-            {copiedKey === "entorno" ? "Copiado" : "Copiar /entorno"}
-          </button>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => copyText("gapcamsnap", "/gapcamsnap")}
+              title="Copiar comando GAPCAM para foto a Discord"
+            >
+              {copiedKey === "gapcamsnap" ? <Check size={13} /> : <Camera size={13} />}
+              {copiedKey === "gapcamsnap" ? "Copiado" : "/gapcamsnap"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => copyText("gapcamclip", "/gapcamclip")}
+              title="Copiar comando GAPCAM para clip de video"
+            >
+              {copiedKey === "gapcamclip" ? <Check size={13} /> : <Video size={13} />}
+              {copiedKey === "gapcamclip" ? "Copiado" : "/gapcamclip"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => copyText("entorno", act.entorno_text)}
+            >
+              {copiedKey === "entorno" ? <Check size={13} /> : <Copy size={13} />}
+              {copiedKey === "entorno" ? "Copiado" : "Copiar /entorno"}
+            </button>
+          </div>
         </div>
         <div className="code-box">{act.entorno_text}</div>
       </div>

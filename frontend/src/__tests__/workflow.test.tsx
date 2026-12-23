@@ -157,7 +157,7 @@ describe("Criminal Act live UI workflow", () => {
     expect(onOpenFinish).toHaveBeenCalledTimes(1);
   });
 
-  it("requires loot and team photos on success, calculates dealer total, and submits", async () => {
+  it("allows finishing a successful act without photos (optional) and calculates dealer total", async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     render(
       <FinishActModal
@@ -178,22 +178,7 @@ describe("Criminal Act live UI workflow", () => {
 
     expect(screen.getByText(/51\.000\.000/)).toBeInTheDocument();
 
-    // Submitting without the two required photos must be blocked
-    fireEvent.click(
-      screen.getByRole("button", { name: /Confirmar y generar bitácora/i }),
-    );
-    expect(onConfirm).not.toHaveBeenCalled();
-    expect(screen.getByText(/botín obtenido y la del equipo/i)).toBeInTheDocument();
-
-    const lootFile = new File(["loot"], "botin.png", { type: "image/png" });
-    const teamFile = new File(["team"], "equipo.png", { type: "image/png" });
-    fireEvent.change(screen.getByLabelText(/Foto del botín obtenido/i), {
-      target: { files: [lootFile] },
-    });
-    fireEvent.change(screen.getByLabelText(/Foto del equipo participante/i), {
-      target: { files: [teamFile] },
-    });
-
+    // Submitting without photos must succeed because photos are optional
     fireEvent.click(
       screen.getByRole("button", { name: /Confirmar y generar bitácora/i }),
     );
@@ -206,10 +191,7 @@ describe("Criminal Act live UI workflow", () => {
         dealer_quantity: 20,
         dirty_money_total: 51000000,
       }),
-      [
-        { file: lootFile, caption: "Botín obtenido" },
-        { file: teamFile, caption: "Equipo participante" },
-      ],
+      [],
     );
   });
 

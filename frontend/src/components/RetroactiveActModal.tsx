@@ -193,16 +193,13 @@ export function RetroactiveActModal({
       setError("Debe ingresar al menos un apodo de los integrantes participantes.");
       return;
     }
-    if (isSuccessful && (!lootPhoto || !teamPhoto)) {
-      setError(
-        "En caso de delito exitoso debe adjuntar las dos fotografías: la del botín obtenido y la del equipo participante.",
-      );
-      return;
-    }
-
     const evidences: EvidenceUploadEntry[] = [];
-    if (lootPhoto) evidences.push({ file: lootPhoto, caption: "Botín obtenido" });
-    if (teamPhoto) evidences.push({ file: teamPhoto, caption: "Equipo participante" });
+    if (isSuccessful && lootPhoto) {
+      evidences.push({ file: lootPhoto, caption: "Botín obtenido" });
+    }
+    if (isSuccessful && teamPhoto) {
+      evidences.push({ file: teamPhoto, caption: "Equipo participante" });
+    }
     for (const file of extraFiles) {
       evidences.push({ file, caption: "Evidencia adicional" });
     }
@@ -622,12 +619,12 @@ export function RetroactiveActModal({
             </div>
           </div>
 
-          {/* 2 required photos on success */}
+          {/* Optional photos on success */}
           {isSuccessful ? (
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="retro-photo-loot">
-                  <Camera size={12} color="var(--emerald)" /> 1. Foto del botín obtenido *
+                  <Camera size={12} color="var(--emerald)" /> 1. Foto del botín obtenido (opcional)
                 </label>
                 <input
                   id="retro-photo-loot"
@@ -644,7 +641,7 @@ export function RetroactiveActModal({
               </div>
               <div className="field">
                 <label htmlFor="retro-photo-team">
-                  <Users size={12} color="var(--emerald)" /> 2. Foto del equipo participante *
+                  <Users size={12} color="var(--emerald)" /> 2. Foto del equipo participante (opcional)
                 </label>
                 <input
                   id="retro-photo-team"

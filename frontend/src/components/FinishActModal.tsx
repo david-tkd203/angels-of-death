@@ -136,18 +136,13 @@ export function FinishActModal({
     if (submittingRef.current) return;
     setError(null);
 
-    if (isSuccessful) {
-      if (!lootPhoto || !teamPhoto) {
-        setError(
-          "En caso de delito exitoso debe adjuntar las dos fotografías: la del botín obtenido y la del equipo participante.",
-        );
-        return;
-      }
-    }
-
     const evidences: EvidenceUploadEntry[] = [];
-    if (lootPhoto) evidences.push({ file: lootPhoto, caption: "Botín obtenido" });
-    if (teamPhoto) evidences.push({ file: teamPhoto, caption: "Equipo participante" });
+    if (isSuccessful && lootPhoto) {
+      evidences.push({ file: lootPhoto, caption: "Botín obtenido" });
+    }
+    if (isSuccessful && teamPhoto) {
+      evidences.push({ file: teamPhoto, caption: "Equipo participante" });
+    }
     for (const file of extraFiles) {
       evidences.push({ file, caption: "Evidencia adicional" });
     }
@@ -188,7 +183,7 @@ export function FinishActModal({
               Cerrar Procedimiento — {act.crime_type}
             </h2>
             <p className="card-subtitle">
-              Registre el resultado, el motivo, el pago del dealer y las fotografías de respaldo.
+              Registre el resultado, el motivo, el pago del dealer y fotografías de respaldo (opcionales).
             </p>
           </div>
           <button type="button" className="btn btn-ghost" onClick={onClose} aria-label="Cerrar modal">
@@ -217,7 +212,7 @@ export function FinishActModal({
                   Delito Exitoso (Victoria AOD)
                 </div>
                 <div style={{ fontSize: 12, marginTop: 4, opacity: 0.85 }}>
-                  Requiere foto del botín obtenido y foto del equipo.
+                  El procedimiento finalizó con éxito y botín asegurado.
                 </div>
               </button>
 
@@ -349,14 +344,14 @@ export function FinishActModal({
             </div>
           </div>
 
-          {/* Required 2 photos on success: Loot + Team */}
+          {/* Optional 2 photos on success: Loot + Team */}
           {isSuccessful ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div className="grid-2">
                 <div className="field">
                   <label htmlFor="photo-loot">
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <Camera size={12} color="var(--emerald)" /> 1. Foto del botín obtenido *
+                      <Camera size={12} color="var(--emerald)" /> 1. Foto del botín obtenido (opcional)
                     </span>
                   </label>
                   <input
@@ -400,7 +395,7 @@ export function FinishActModal({
                 <div className="field">
                   <label htmlFor="photo-team">
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                      <Users size={12} color="var(--emerald)" /> 2. Foto del equipo participante *
+                      <Users size={12} color="var(--emerald)" /> 2. Foto del equipo participante (opcional)
                     </span>
                   </label>
                   <input

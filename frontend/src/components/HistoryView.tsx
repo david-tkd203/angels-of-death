@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  History,
   Search,
   Send,
   Trash2,
@@ -62,7 +61,7 @@ export function HistoryView({
       setCopiedId(act.id);
       window.setTimeout(() => setCopiedId((curr) => (curr === act.id ? null : curr)), 2000);
     } catch {
-      // Clipboard may be unavailable
+      // Clipboard unavailable
     }
   };
 
@@ -99,48 +98,56 @@ export function HistoryView({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+    <div>
       {stats && (
-        <div className="grid-4">
-          <div className="stat-card">
-            <div className="stat-label">Procedimientos finalizados</div>
+        <div className="kpi-strip">
+          <div className="kpi-item">
+            <div className="stat-label">Procedimientos</div>
             <div className="stat-value mono">{stats.total_completed}</div>
           </div>
-          <div className="stat-card">
+          <div className="kpi-item">
             <div className="stat-label">Victorias AOD</div>
             <div className="stat-value mono" style={{ color: "var(--emerald)" }}>
               {stats.wins}
             </div>
           </div>
-          <div className="stat-card">
+          <div className="kpi-item">
             <div className="stat-label">Derrotas</div>
             <div className="stat-value mono" style={{ color: "var(--crimson)" }}>
               {stats.losses}
             </div>
           </div>
-          <div className="stat-card">
-            <div className="stat-label">Dinero sucio acumulado</div>
-            <div className="stat-value mono" style={{ color: "var(--amber)", fontSize: 20 }}>
+          <div className="kpi-item">
+            <div className="stat-label">Dinero sucio</div>
+            <div className="stat-value mono" style={{ color: "var(--amber)", fontSize: 22 }}>
               {formatCurrency(stats.total_dirty_money)}
             </div>
           </div>
         </div>
       )}
 
-      <div className="card">
-        <div className="card-header">
+      <div className="section-block">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 14,
+            flexWrap: "wrap",
+            marginBottom: 18,
+          }}
+        >
           <div>
-            <h2 className="card-title">
-              <History size={18} color="var(--crimson)" />
-              Historial de Bitácoras Oficiales
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700, letterSpacing: "-0.02em" }}>
+              Historial de Bitácoras
             </h2>
-            <p className="card-subtitle">
-              Registro histórico de procedimientos de Angels of Death (AOD).
+            <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-muted)" }}>
+              Registro de procedimientos completados de Angels of Death MC.
             </p>
           </div>
           <div style={{ position: "relative", minWidth: 260 }}>
             <Search
-              size={15}
+              size={14}
               style={{
                 position: "absolute",
                 left: 11,
@@ -151,7 +158,7 @@ export function HistoryView({
             />
             <input
               className="input"
-              style={{ paddingLeft: 34 }}
+              style={{ paddingLeft: 32 }}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por delito, CP o apodo..."
@@ -169,31 +176,15 @@ export function HistoryView({
         )}
 
         {filtered.length === 0 ? (
-          <div
-            style={{
-              padding: "36px 16px",
-              textAlign: "center",
-              color: "var(--text-muted)",
-              border: "1px dashed var(--border-subtle)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
+          <p style={{ padding: "28px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
             No hay bitácoras finalizadas que coincidan con el filtro.
-          </div>
+          </p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
             {filtered.map((act) => {
               const isOpen = expandedId === act.id;
               return (
-                <div
-                  key={act.id}
-                  style={{
-                    background: "var(--bg-input)",
-                    border: "1px solid var(--border-subtle)",
-                    borderRadius: "var(--radius-md)",
-                    overflow: "hidden",
-                  }}
-                >
+                <div key={act.id} className="list-row">
                   <button
                     type="button"
                     onClick={() => setExpandedId(isOpen ? null : act.id)}
@@ -202,7 +193,7 @@ export function HistoryView({
                       background: "transparent",
                       border: "none",
                       color: "inherit",
-                      padding: "14px 16px",
+                      padding: "16px 6px",
                       cursor: "pointer",
                       display: "flex",
                       alignItems: "center",
@@ -214,44 +205,39 @@ export function HistoryView({
                   >
                     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                       {act.is_successful ? (
-                        <CheckCircle2 size={18} color="var(--emerald)" />
+                        <CheckCircle2 size={17} color="var(--emerald)" />
                       ) : (
-                        <XCircle size={18} color="var(--crimson)" />
+                        <XCircle size={17} color="var(--crimson)" />
                       )}
                       <div>
-                        <div style={{ fontWeight: 700, fontSize: 15 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>
                           {act.crime_type}{" "}
                           <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                            CP {act.postal_code}
+                            · CP {act.postal_code}
                           </span>
                         </div>
-                        <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-                          {formatDateTime(act.started_at)} · Integrantes:{" "}
-                          {act.participant_nicknames.join(", ")} · Duración:{" "}
+                        <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                          {formatDateTime(act.started_at)} · {act.participant_nicknames.join(", ")} ·{" "}
                           {formatDurationLabel(act.duration_seconds)}
                         </div>
                       </div>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span className="badge badge-neutral mono">
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <span className="mono" style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>
                         {formatCurrency(act.dirty_money_total)}
                       </span>
-                      {act.discord_published ? (
-                        <span className="badge badge-emerald">Discord OK</span>
-                      ) : (
-                        <span className="badge badge-amber">Pendiente Discord</span>
-                      )}
-                      {isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                      <span className={`badge ${act.discord_published ? "badge-emerald" : "badge-amber"}`}>
+                        {act.discord_published ? "Discord" : "Pendiente"}
+                      </span>
+                      {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </div>
                   </button>
 
                   {isOpen && (
                     <div
                       style={{
-                        padding: "0 16px 16px",
-                        borderTop: "1px solid var(--border-subtle)",
-                        paddingTop: 14,
+                        padding: "0 6px 18px",
                         display: "flex",
                         flexDirection: "column",
                         gap: 12,
@@ -281,8 +267,8 @@ export function HistoryView({
                           className="btn btn-secondary btn-sm"
                           onClick={() => handleCopy(act)}
                         >
-                          {copiedId === act.id ? <Check size={14} /> : <Copy size={14} />}
-                          {copiedId === act.id ? "Copiado" : "Copiar bitácora"}
+                          {copiedId === act.id ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedId === act.id ? "Copiado" : "Copiar"}
                         </button>
                         <button
                           type="button"
@@ -290,7 +276,7 @@ export function HistoryView({
                           disabled={busyId === act.id}
                           onClick={() => handlePublish(act)}
                         >
-                          <Send size={14} />
+                          <Send size={13} />
                           {busyId === act.id
                             ? "Enviando..."
                             : act.discord_published
@@ -304,7 +290,7 @@ export function HistoryView({
                             style={{ color: "#f87171" }}
                             onClick={() => onDeleteAct(act.id)}
                           >
-                            <Trash2 size={14} />
+                            <Trash2 size={13} />
                             Eliminar
                           </button>
                         )}

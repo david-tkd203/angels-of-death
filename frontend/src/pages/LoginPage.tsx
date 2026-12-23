@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { AlertTriangle, LogIn, Shield, Wrench } from "lucide-react";
+import { AlertTriangle, LogIn, Wrench } from "lucide-react";
 
 import { ApiError, authApi } from "../api/client";
+import { AodLogo } from "../components/AodLogo";
+import { LoadingModal } from "../components/LoadingModal";
 import { useAuth } from "../context/AuthContext";
 
 export function LoginPage() {
@@ -9,6 +11,7 @@ export function LoginPage() {
   const [nickname, setNickname] = useState("Azazel");
   const [discordId, setDiscordId] = useState("563180352911310853");
   const [submitting, setSubmitting] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const handleDevSubmit = async (e: FormEvent) => {
@@ -33,28 +36,42 @@ export function LoginPage() {
 
   return (
     <div className="login-wrapper">
-      <div className="login-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
-          <div className="brand-mark" style={{ width: 48, height: 48, fontSize: 15 }}>
-            AOD
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, letterSpacing: "0.04em" }}>
-              ANGELS OF DEATH
-            </h1>
-            <p style={{ margin: "3px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
-              Plataforma Operativa · La Nación Roleplay (GTA V)
-            </p>
-          </div>
-        </div>
+      <LoadingModal
+        open={submitting || redirecting}
+        title={redirecting ? "Redirigiendo a Discord..." : "Iniciando sesión..."}
+        subtitle="Validando membresía en Angels of Death MC"
+      />
 
-        <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, marginTop: 0 }}>
-          Acceso restringido a integrantes verificados del servidor interno de{" "}
-          <strong style={{ color: "var(--text-primary)" }}>Angels of Death (AOD)</strong>.
+      <div className="login-card">
+        <AodLogo size={116} />
+
+        <h1
+          style={{
+            margin: "20px 0 4px",
+            fontSize: 24,
+            fontWeight: 800,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+          }}
+        >
+          Angels of Death MC
+        </h1>
+        <p
+          style={{
+            margin: "0 0 28px",
+            fontSize: 13,
+            color: "var(--text-muted)",
+            letterSpacing: "0.03em",
+          }}
+        >
+          Central Operativa · La Nación Roleplay
         </p>
 
         {(authError || localError) && (
-          <div className="alert-banner alert-error" style={{ marginBottom: 16 }}>
+          <div
+            className="alert-banner alert-error"
+            style={{ width: "100%", marginBottom: 18, textAlign: "left" }}
+          >
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <AlertTriangle size={16} />
               {authError || localError}
@@ -68,51 +85,52 @@ export function LoginPage() {
             if (!config?.discord_oauth_enabled) {
               e.preventDefault();
               setLocalError(
-                "Discord OAuth2 aún no tiene credenciales configuradas en backend/.env (DISCORD_CLIENT_ID y DISCORD_CLIENT_SECRET).",
+                "Discord OAuth2 aún no tiene credenciales configuradas en backend/.env.",
               );
+              return;
             }
+            setRedirecting(true);
           }}
           className="btn btn-discord"
           style={{
             width: "100%",
             textDecoration: "none",
-            padding: "12px 16px",
+            padding: "13px 18px",
+            fontSize: 14,
             opacity: config?.discord_oauth_enabled ? 1 : 0.72,
           }}
         >
           <LogIn size={17} />
-          Iniciar sesión con Discord
+          Continuar con Discord
         </a>
 
-        <div
+        <p
+          className="mono"
           style={{
-            marginTop: 14,
-            padding: "10px 12px",
-            background: "var(--bg-input)",
-            border: "1px solid var(--border-subtle)",
-            borderRadius: "var(--radius-sm)",
-            fontSize: 12,
+            margin: "20px 0 0",
+            fontSize: 11,
             color: "var(--text-muted)",
-            display: "flex",
-            flexDirection: "column",
-            gap: 4,
+            lineHeight: 1.7,
           }}
         >
-          <span style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--text-secondary)" }}>
-            <Shield size={13} /> Validación de servidores Discord
-          </span>
-          <span className="mono">
-            AOD Interno: {config?.aod_guild_id || "1572216667205804065"}
-          </span>
-          <span className="mono">
-            La Nación RP OD: {config?.nacion_rp_guild_id || "1491970695306149898"}
-          </span>
-        </div>
+          Acceso exclusivo · AOD {config?.aod_guild_id || "1572216667205804065"}
+          <br />
+          La Nación RP OD · {config?.nacion_rp_guild_id || "1491970695306149898"}
+        </p>
 
         {config?.dev_auth_enabled && (
           <>
-            <div className="divider">Modo desarrollo local</div>
-            <form onSubmit={handleDevSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="divider">Acceso local</div>
+            <form
+              onSubmit={handleDevSubmit}
+              style={{
+                width: "100%",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+                textAlign: "left",
+              }}
+            >
               <div className="field">
                 <label htmlFor="dev-nickname">Apodo del integrante</label>
                 <input
@@ -120,11 +138,11 @@ export function LoginPage() {
                   className="input"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
-                  placeholder="Ej. Azazel, Penumbra, Clona"
+                  placeholder="Ej. Azazel, Penumbra"
                 />
               </div>
               <div className="field">
-                <label htmlFor="dev-discord-id">ID de Discord (para pruebas locales)</label>
+                <label htmlFor="dev-discord-id">ID de Discord</label>
                 <input
                   id="dev-discord-id"
                   className="input mono"
@@ -134,8 +152,8 @@ export function LoginPage() {
                 />
               </div>
               <button type="submit" className="btn btn-secondary" disabled={submitting}>
-                <Wrench size={15} />
-                {submitting ? "Ingresando..." : "Ingresar en modo desarrollo"}
+                <Wrench size={14} />
+                Ingresar en modo desarrollo
               </button>
             </form>
           </>

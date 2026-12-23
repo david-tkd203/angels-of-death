@@ -82,29 +82,38 @@ export function BitacoraPreview({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <span className={`badge ${act.is_successful ? "badge-emerald" : "badge-crimson"}`}>
-                {act.is_successful ? "PROCEDIMIENTO EXITOSO" : "PROCEDIMIENTO FALLIDO"}
-              </span>
-              <span className="badge badge-neutral mono">
-                Duración: {formatDurationLabel(act.duration_seconds)}
-              </span>
-              <span className="badge badge-neutral mono">
-                Dinero sucio: {formatCurrency(act.dirty_money_total)}
-              </span>
-            </div>
-            <h2 className="card-title">Bitácora Formal Generada — {act.crime_type}</h2>
+    <div>
+      <div
+        className="section-block"
+        style={{
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
+            <span className={`badge ${act.is_successful ? "badge-emerald" : "badge-crimson"}`}>
+              {act.is_successful ? "PROCEDIMIENTO EXITOSO" : "PROCEDIMIENTO FALLIDO"}
+            </span>
+            <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              {formatDurationLabel(act.duration_seconds)} · {formatCurrency(act.dirty_money_total)}
+            </span>
           </div>
-
-          <button type="button" className="btn btn-primary" onClick={onStartNew}>
-            <PlusCircle size={16} />
-            Nuevo acto delictual
-          </button>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
+            Bitácora Formal — {act.crime_type}
+          </h2>
         </div>
+
+        <button type="button" className="btn btn-primary" onClick={onStartNew}>
+          <PlusCircle size={15} />
+          Nuevo acto delictual
+        </button>
+      </div>
+
+      <div className="section-block">
 
         {act.discord_published && (
           <div className="alert-banner alert-success" style={{ marginBottom: 14 }}>

@@ -12,12 +12,14 @@ import {
 
 import { authApi, operationsApi } from "../api/client";
 import { ActForm } from "../components/ActForm";
+import { AodLogo } from "../components/AodLogo";
 import { AuditLogView } from "../components/AuditLogView";
 import { BitacoraPreview } from "../components/BitacoraPreview";
 import { DiscordConfigView } from "../components/DiscordConfigView";
 import { FinishActModal } from "../components/FinishActModal";
 import { HistoryView } from "../components/HistoryView";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
+import { LoadingModal } from "../components/LoadingModal";
 import { NormativaView } from "../components/NormativaView";
 import { useAuth } from "../context/AuthContext";
 import type {
@@ -32,6 +34,11 @@ import type {
 } from "../types";
 
 type TabKey = "operation" | "history" | "normativa" | "discord" | "audit";
+
+interface LoadingOverlayState {
+  title: string;
+  subtitle?: string;
+}
 
 export function DashboardPage() {
   const { user, logout, updateNickname } = useAuth();
@@ -51,6 +58,7 @@ export function DashboardPage() {
   const [editingNick, setEditingNick] = useState(false);
   const [nickDraft, setNickDraft] = useState(user?.display_nickname || "");
   const [loadingData, setLoadingData] = useState(true);
+  const [overlay, setOverlay] = useState<LoadingOverlayState | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -74,10 +82,18 @@ export function DashboardPage() {
   }, []);
 
   const handleRefreshMembers = async () => {
-    const memRes = await authApi.getMembers(true);
-    setMembers(memRes.members);
-    setMembersSource(memRes.source);
-    setMembersWarning(memRes.warning);
+    setOverlay({
+      title: "Sincronizando integrantes...",
+      subtitle: "Consultando el servidor interno de Angels of Death MC",
+    });
+    try {
+      const memRes = await authApi.getMembers(true);
+      setMembers(memRes.members);
+      setMembersSource(memRes.source);
+      setMembersWarning(memRes.warning);
+    } finally {
+      setOverlay(null);
+    }
   };
 
   useEffect(() => {
@@ -89,10 +105,18 @@ export function DashboardPage() {
   }, [user?.display_nickname]);
 
   const handleStartAct = async (payload: StartActPayload) => {
-    const created = await operationsApi.startAct(payload);
-    setActiveAct(created);
-    setLastCompletedAct(null);
-    await loadAll();
+    setOverlay({
+      title: "Iniciando procedimiento...",
+      subtitle: "Generando entorno oficial y activando cronómetro",
+    });
+    try {
+      const created = await operationsApi.startAct(payload);
+      setActiveAct(created);
+      setLastCompletedAct(null);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
   };
 
   const handleAddLoot = async (name: string, quantity: number) => {
@@ -134,14 +158,27 @@ export function DashboardPage() {
 
   const handleConfirmFinish = async (payload: FinishActPayload, files: File[]) => {
     if (!activeAct) return;
-    for (const file of files) {
-      await operationsApi.uploadEvidence(activeAct.id, file);
+    setOverlay({
+      title: payload.publish_to_discord
+        ? "Generando y publicando bitácora..."
+        : "Finalizando procedimiento...",
+      subtitle:
+        files.length > 0
+          ? `Subiendo ${files.length} imagen(es) de evidencia y cerrando registro`
+          : "Guardando bitácora oficial de Angels of Death MC",
+    });
+    try {
+      for (const file of files) {
+        await operationsApi.uploadEvidence(activeAct.id, file);
+      }
+      const finished = await operationsApi.finishAct(activeAct.id, payload);
+      setShowFinishModal(false);
+      setActiveAct(null);
+      setLastCompletedAct(finished);
+      await loadAll();
+    } finally {
+      setOverlay(null);
     }
-    const finished = await operationsApi.finishAct(activeAct.id, payload);
-    setShowFinishModal(false);
-    setActiveAct(null);
-    setLastCompletedAct(finished);
-    await loadAll();
   };
 
   const handlePublishDiscord = async (
@@ -152,52 +189,96 @@ export function DashboardPage() {
       force_resend?: boolean;
     },
   ) => {
-    const updated = await operationsApi.publishDiscord(actId, options);
-    if (lastCompletedAct?.id === actId) {
-      setLastCompletedAct(updated);
+    setOverlay({
+      title: "Publicando en Discord...",
+      subtitle: "Enviando bitácora formal y evidencias adjuntas",
+    });
+    try {
+      const updated = await operationsApi.publishDiscord(actId, options);
+      if (lastCompletedAct?.id === actId) {
+        setLastCompletedAct(updated);
+      }
+      await loadAll();
+    } finally {
+      setOverlay(null);
     }
-    await loadAll();
   };
 
   const handleDeleteAct = async (actId: number) => {
-    await operationsApi.deleteAct(actId);
-    if (lastCompletedAct?.id === actId) {
-      setLastCompletedAct(null);
+    setOverlay({ title: "Eliminando registro..." });
+    try {
+      await operationsApi.deleteAct(actId);
+      if (lastCompletedAct?.id === actId) {
+        setLastCompletedAct(null);
+      }
+      await loadAll();
+    } finally {
+      setOverlay(null);
     }
-    await loadAll();
   };
 
   const handleCreateChannel = async (payload: DiscordChannelConfigPayload) => {
-    await operationsApi.createDiscordChannel(payload);
-    await loadAll();
+    setOverlay({ title: "Guardando canal de Discord..." });
+    try {
+      await operationsApi.createDiscordChannel(payload);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
   };
 
   const handleDeleteChannel = async (id: number) => {
-    await operationsApi.deleteDiscordChannel(id);
-    await loadAll();
+    setOverlay({ title: "Eliminando canal..." });
+    try {
+      await operationsApi.deleteDiscordChannel(id);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
   };
 
   const handleTestChannel = async (id: number) => {
-    const res = await operationsApi.testDiscordChannel(id);
-    return res.detail;
+    setOverlay({
+      title: "Probando conexión con Discord...",
+      subtitle: "Enviando mensaje de verificación al canal",
+    });
+    try {
+      const res = await operationsApi.testDiscordChannel(id);
+      return res.detail;
+    } finally {
+      setOverlay(null);
+    }
   };
 
   const handleSaveNick = async () => {
     if (!nickDraft.trim()) return;
-    await updateNickname(nickDraft.trim());
-    setEditingNick(false);
-    await loadAll();
+    setOverlay({ title: "Actualizando apodo..." });
+    try {
+      await updateNickname(nickDraft.trim());
+      setEditingNick(false);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
   };
 
   return (
     <div className="app-shell">
+      <LoadingModal
+        open={loadingData || Boolean(overlay)}
+        title={overlay?.title || "Cargando central operativa..."}
+        subtitle={
+          overlay?.subtitle || "Conectando con Angels of Death MC · La Nación RP"
+        }
+      />
+
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
-            <div className="brand-mark">AOD</div>
+            <AodLogo size={38} />
             <div>
-              <h1 className="brand-title">Angels of Death</h1>
-              <p className="brand-sub">La Nación Roleplay · Central Operativa</p>
+              <h1 className="brand-title">Angels of Death MC</h1>
+              <p className="brand-sub">La Nación Roleplay</p>
             </div>
           </div>
 
@@ -207,7 +288,7 @@ export function DashboardPage() {
               className={`nav-tab ${tab === "operation" ? "active" : ""}`}
               onClick={() => setTab("operation")}
             >
-              <Crosshair size={15} />
+              <Crosshair size={14} />
               Acto Delictual
               {activeAct && <span className="pulse-dot" />}
             </button>
@@ -216,7 +297,7 @@ export function DashboardPage() {
               className={`nav-tab ${tab === "history" ? "active" : ""}`}
               onClick={() => setTab("history")}
             >
-              <History size={15} />
+              <History size={14} />
               Historial ({stats?.total_completed ?? 0})
             </button>
             <button
@@ -224,7 +305,7 @@ export function DashboardPage() {
               className={`nav-tab ${tab === "normativa" ? "active" : ""}`}
               onClick={() => setTab("normativa")}
             >
-              <BookOpen size={15} />
+              <BookOpen size={14} />
               Normativa
             </button>
             <button
@@ -232,7 +313,7 @@ export function DashboardPage() {
               className={`nav-tab ${tab === "discord" ? "active" : ""}`}
               onClick={() => setTab("discord")}
             >
-              <Settings size={15} />
+              <Settings size={14} />
               Discord
             </button>
             {user?.is_aod_admin && (
@@ -241,18 +322,18 @@ export function DashboardPage() {
                 className={`nav-tab ${tab === "audit" ? "active" : ""}`}
                 onClick={() => setTab("audit")}
               >
-                <FileSearch size={15} />
+                <FileSearch size={14} />
                 Auditoría
               </button>
             )}
           </nav>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {editingNick ? (
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <input
                   className="input"
-                  style={{ width: 140, padding: "6px 10px", fontSize: 13 }}
+                  style={{ width: 136, padding: "5px 9px", fontSize: 13 }}
                   value={nickDraft}
                   onChange={(e) => setNickDraft(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSaveNick()}
@@ -264,13 +345,14 @@ export function DashboardPage() {
             ) : (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-ghost btn-sm"
                 onClick={() => setEditingNick(true)}
                 title="Editar apodo"
+                style={{ color: "var(--text-primary)" }}
               >
-                {user?.is_aod_admin && <ShieldCheck size={14} color="var(--amber)" />}
+                {user?.is_aod_admin && <ShieldCheck size={13} color="var(--amber)" />}
                 <span>{user?.display_nickname}</span>
-                <Edit3 size={12} color="var(--text-muted)" />
+                <Edit3 size={11} color="var(--text-muted)" />
               </button>
             )}
 
@@ -280,18 +362,14 @@ export function DashboardPage() {
               onClick={logout}
               title="Cerrar sesión"
             >
-              <LogOut size={15} />
+              <LogOut size={14} />
             </button>
           </div>
         </div>
       </header>
 
       <main className="main-container">
-        {loadingData ? (
-          <div className="card" style={{ textAlign: "center", padding: 48, color: "var(--text-secondary)" }}>
-            Cargando central operativa de Angels of Death...
-          </div>
-        ) : (
+        {!loadingData && (
           <>
             {tab === "operation" && (
               <>

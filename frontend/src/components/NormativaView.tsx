@@ -1,4 +1,4 @@
-import { BookOpen, Play, Shield } from "lucide-react";
+import { Play } from "lucide-react";
 
 import {
   ESTABLISHED_ROBBERIES,
@@ -13,18 +13,14 @@ interface NormativaViewProps {
 
 export function NormativaView({ onSelectCrime }: NormativaViewProps) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* Established Robberies Table */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <BookOpen size={18} color="var(--crimson)" />
-              1. Robos Establecidos (#sec-23, #sec-12, #sec-18, #sec-25)
-            </h2>
-            <p className="card-subtitle">{GENERAL_ROBBERY_NOTICE}</p>
-          </div>
-        </div>
+    <div>
+      <div className="section-block">
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
+          Normativa de Robos — La Nación RP
+        </h2>
+        <p style={{ margin: "6px 0 18px", fontSize: 13.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
+          {GENERAL_ROBBERY_NOTICE}
+        </p>
 
         <div className="table-wrap">
           <table className="rules-table">
@@ -34,32 +30,33 @@ export function NormativaView({ onSelectCrime }: NormativaViewProps) {
                 <th>Ladrones</th>
                 <th>Polis mín.</th>
                 <th>Calibre máx.</th>
-                <th>Rehenes máx.</th>
+                <th>Rehenes</th>
                 <th>Casco</th>
-                <th>Refuerzos (&gt;25m)</th>
-                <th>Cateo polis</th>
+                <th>&gt;25m</th>
+                <th>Cateo</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               {ESTABLISHED_ROBBERIES.map((row) => (
                 <tr key={row.name}>
-                  <td style={{ fontWeight: 700, color: "var(--text-primary)" }}>{row.name}</td>
+                  <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>{row.name}</td>
                   <td className="mono">
-                    {row.minRobbers} – {row.maxRobbers}
+                    {row.minRobbers}–{row.maxRobbers}
                   </td>
                   <td className="mono">{row.minPolice}</td>
                   <td>{row.maxCaliber}</td>
                   <td>{row.hostagesLabel}</td>
                   <td>{row.helmetRule}</td>
-                  <td className="mono" style={{ color: "var(--amber)", fontWeight: 700 }}>
+                  <td className="mono" style={{ color: "var(--amber)", fontWeight: 600 }}>
                     {row.reinforcementsAfter25m}
                   </td>
                   <td>
                     <span
-                      className={`badge ${
-                        row.canLootDownedPolice ? "badge-emerald" : "badge-crimson"
-                      }`}
+                      style={{
+                        fontWeight: 600,
+                        color: row.canLootDownedPolice ? "var(--emerald)" : "#fca5a5",
+                      }}
                     >
                       {row.canLootDownedPolice ? "Sí" : "No"}
                     </span>
@@ -67,7 +64,7 @@ export function NormativaView({ onSelectCrime }: NormativaViewProps) {
                   <td>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className="btn btn-ghost btn-sm"
                       onClick={() => onSelectCrime(row.name)}
                     >
                       <Play size={12} />
@@ -81,21 +78,14 @@ export function NormativaView({ onSelectCrime }: NormativaViewProps) {
         </div>
 
         <p style={{ margin: "12px 0 0", fontSize: 12, color: "var(--text-muted)" }}>
-          * En el punto 23.8 los rehenes están habilitados únicamente en Banco Central, Paleto,
-          Fleeca, Joyería, Tiendas y Casas.
+          * Punto 23.8: rehenes habilitados únicamente en Banco Central, Paleto, Fleeca, Joyería, Tiendas y Casas.
         </p>
       </div>
 
-      {/* Other Illegal Roles Table */}
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <Shield size={18} color="var(--amber)" />
-              2. Otros Delitos y Roles Ilegales
-            </h2>
-          </div>
-        </div>
+      <div className="section-block">
+        <h3 style={{ margin: "0 0 14px", fontSize: 16, fontWeight: 700 }}>
+          Otros Delitos y Roles Ilegales
+        </h3>
 
         <div className="table-wrap">
           <table className="rules-table">
@@ -111,9 +101,9 @@ export function NormativaView({ onSelectCrime }: NormativaViewProps) {
             <tbody>
               {OTHER_ILLEGAL_ROLES.map((row) => (
                 <tr key={row.name}>
-                  <td style={{ fontWeight: 700, color: "var(--text-primary)", whiteSpace: "nowrap" }}>
+                  <td style={{ fontWeight: 600, color: "var(--text-primary)", whiteSpace: "nowrap" }}>
                     {row.name}
-                    <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 500 }}>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", fontWeight: 400 }}>
                       {row.sectionRef}
                     </div>
                   </td>
@@ -123,7 +113,7 @@ export function NormativaView({ onSelectCrime }: NormativaViewProps) {
                   <td>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className="btn btn-ghost btn-sm"
                       onClick={() => onSelectCrime(row.name)}
                     >
                       <Play size={12} />
@@ -137,18 +127,17 @@ export function NormativaView({ onSelectCrime }: NormativaViewProps) {
         </div>
       </div>
 
-      {/* Quick Gear Rules */}
-      <div className="card">
-        <h3 className="card-title" style={{ marginBottom: 14 }}>
+      <div className="section-block">
+        <h3 style={{ margin: "0 0 14px", fontSize: 16, fontWeight: 700 }}>
           Reglas rápidas de Vestimenta, Bolso y Casco
         </h3>
-        <div className="grid-2">
+        <div className="grid-2" style={{ gap: 24 }}>
           {QUICK_GEAR_RULES.map((item) => (
-            <div key={item.title} className="stat-card">
-              <div style={{ fontWeight: 700, fontSize: 14, color: "var(--amber)" }}>
+            <div key={item.title} style={{ borderLeft: "2px solid var(--border-strong)", paddingLeft: 14 }}>
+              <div style={{ fontWeight: 600, fontSize: 13.5, color: "var(--text-primary)" }}>
                 {item.title}
               </div>
-              <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
+              <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.5 }}>
                 {item.detail}
               </p>
             </div>

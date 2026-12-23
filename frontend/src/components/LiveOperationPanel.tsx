@@ -8,9 +8,7 @@ import {
   Copy,
   Flag,
   Minus,
-  Package,
   Plus,
-  ShieldAlert,
   Trash2,
 } from "lucide-react";
 
@@ -18,7 +16,7 @@ import { findEstablishedRobbery } from "../data/robberyRules";
 import type { CriminalAct } from "../types";
 import { formatStopwatch } from "../utils/formatters";
 
-const QUICK_LOOT = ["Lingotes de oro", "Coca leaf", "Joyas", "Bolsas de dinero", "Relojes"];
+const QUICK_LOOT = ["Lingotes de oro", "Coca leaf", "Joyas", "Bolsas de dinero"];
 
 interface LiveOperationPanelProps {
   act: CriminalAct;
@@ -65,7 +63,7 @@ export function LiveOperationPanel({
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2200);
     } catch {
-      // Fallback ignored in headless environments
+      // Clipboard unavailable
     }
   };
 
@@ -107,63 +105,55 @@ export function LiveOperationPanel({
   const remainingTo25Min = Math.max(0, 1500 - elapsedSeconds);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* Live Timer Hero */}
+    <div>
+      {/* Minimalist Live Stopwatch Header */}
       <div className="stopwatch-hero">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
             <span className="pulse-dot crimson" />
-            <span className="badge badge-crimson">PROCEDIMIENTO EN CURSO</span>
-            <span className="badge badge-neutral mono">CP {act.postal_code}</span>
+            <span style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", color: "#fca5a5" }}>
+              EN CURSO · CP {act.postal_code}
+            </span>
             {act.weapon_caliber && (
-              <span className="badge badge-amber">Calibre: {act.weapon_caliber}</span>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                · {act.weapon_caliber}
+              </span>
             )}
           </div>
-          <h2 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>{act.crime_type}</h2>
+          <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em" }}>
+            {act.crime_type}
+          </h2>
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
-            <strong>Integrantes ({act.participant_count}):</strong>{" "}
-            {act.participant_nicknames.join(", ")} ·{" "}
-            <strong>Vehículo:</strong> {act.vehicle_model} ({act.vehicle_color}) ·{" "}
-            <strong>Vestimenta:</strong> {act.clothing_color}
+            {act.participant_nicknames.join(", ")} · {act.vehicle_model} ({act.vehicle_color}) ·{" "}
+            {act.clothing_color}
           </p>
+
           {robberyRule && (
-            <div className="chip-row" style={{ marginTop: 10 }}>
-              <span className="badge badge-neutral">
-                Rehenes máx.: {robberyRule.hostagesLabel}
-              </span>
-              <span className="badge badge-neutral">
-                Casco: {robberyRule.helmetRule}
-              </span>
-              <span
-                className={`badge ${
-                  robberyRule.canLootDownedPolice ? "badge-emerald" : "badge-crimson"
-                }`}
-              >
-                Cateo polis: {robberyRule.canLootDownedPolice ? "Sí" : "No"}
-              </span>
+            <div style={{ marginTop: 12, display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: "var(--text-muted)" }}>
+              <span>Rehenes máx.: <strong style={{ color: "var(--text-primary)" }}>{robberyRule.hostagesLabel}</strong></span>
+              <span>Casco: <strong style={{ color: "var(--text-primary)" }}>{robberyRule.helmetRule}</strong></span>
+              <span>Cateo polis: <strong style={{ color: robberyRule.canLootDownedPolice ? "var(--emerald)" : "#fca5a5" }}>{robberyRule.canLootDownedPolice ? "Sí" : "No"}</strong></span>
               {past25Min ? (
-                <span className="badge badge-crimson">
-                  <AlertTriangle size={12} /> &gt;25 MIN — Refuerzos policiales habilitados (
-                  {robberyRule.reinforcementsAfter25m})
+                <span style={{ color: "#fca5a5", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <AlertTriangle size={12} /> &gt;25m Refuerzos ({robberyRule.reinforcementsAfter25m})
                 </span>
               ) : (
-                <span className={`badge ${past10Min ? "badge-amber" : "badge-neutral"} mono`}>
-                  Refuerzos ({robberyRule.reinforcementsAfter25m}) en{" "}
-                  {formatStopwatch(remainingTo25Min)}
+                <span className="mono" style={{ color: past10Min ? "var(--amber)" : "var(--text-secondary)" }}>
+                  Refuerzos ({robberyRule.reinforcementsAfter25m}) en {formatStopwatch(remainingTo25Min)}
                 </span>
               )}
             </div>
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
           <div style={{ textAlign: "right" }}>
             <div
               style={{
                 fontSize: 11,
                 textTransform: "uppercase",
                 letterSpacing: "0.08em",
-                color: "var(--text-secondary)",
+                color: "var(--text-muted)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "flex-end",
@@ -171,7 +161,7 @@ export function LiveOperationPanel({
                 marginBottom: 4,
               }}
             >
-              <Clock size={12} /> Tiempo transcurrido
+              <Clock size={12} /> Duración
             </div>
             <div className="stopwatch-digits" data-testid="live-stopwatch">
               {formatStopwatch(elapsedSeconds)}
@@ -182,50 +172,58 @@ export function LiveOperationPanel({
             type="button"
             className="btn btn-primary"
             onClick={onOpenFinishModal}
-            style={{ padding: "14px 22px", fontSize: 15 }}
+            style={{ padding: "13px 22px", fontSize: 14 }}
           >
-            <Flag size={18} />
+            <Flag size={16} />
             Delito terminado
           </button>
         </div>
       </div>
 
-      {/* Initial Entorno Copy Box */}
-      <div className="card">
-        <div className="card-header" style={{ marginBottom: 12 }}>
-          <div>
-            <h3 className="card-title">Entorno inicial del procedimiento</h3>
-            <p className="card-subtitle">
-              Copie y envíe este entorno en el chat de La Nación Roleplay.
-            </p>
-          </div>
+      {/* Entorno copy line */}
+      <div className="section-block">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 10,
+            gap: 10,
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--text-muted)" }}>
+            Entorno inicial
+          </span>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => copyText("entorno", act.entorno_text)}
           >
-            {copiedKey === "entorno" ? <Check size={14} /> : <Copy size={14} />}
+            {copiedKey === "entorno" ? <Check size={13} /> : <Copy size={13} />}
             {copiedKey === "entorno" ? "Copiado" : "Copiar /entorno"}
           </button>
         </div>
         <div className="code-box">{act.entorno_text}</div>
       </div>
 
-      {/* Parallel panels: Live Loot + Optional /133 */}
-      <div className="grid-2">
-        {/* Live Loot Articles */}
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <h3 className="card-title">
-                <Package size={18} color="var(--emerald)" />
-                Artículos entregados por el delito
-              </h3>
-              <p className="card-subtitle">
-                Registre los artículos y cantidades mientras se desarrolla el procedimiento.
-              </p>
-            </div>
-            <span className="badge badge-neutral">{act.loot_items.length} ítems</span>
+      {/* Clean 2-column open workspace */}
+      <div className="section-block grid-2" style={{ gap: 32 }}>
+        {/* Left: Artículos */}
+        <div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 12,
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+              Artículos del delito
+            </h3>
+            <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              {act.loot_items.length} ítems
+            </span>
           </div>
 
           <div className="chip-row" style={{ marginBottom: 12 }}>
@@ -255,54 +253,38 @@ export function LiveOperationPanel({
               className="input mono"
               value={lootQty}
               onChange={(e) => setLootQty(Math.max(1, Number(e.target.value) || 1))}
-              style={{ width: 90 }}
+              style={{ width: 82 }}
               aria-label="Cantidad del artículo"
             />
-            <button type="submit" className="btn btn-emerald" disabled={lootBusy}>
-              <Plus size={16} />
+            <button type="submit" className="btn btn-secondary" disabled={lootBusy}>
+              <Plus size={15} />
               Añadir
             </button>
           </form>
 
           {act.loot_items.length === 0 ? (
-            <div
-              style={{
-                padding: "20px 14px",
-                textAlign: "center",
-                color: "var(--text-muted)",
-                fontSize: 13,
-                border: "1px dashed var(--border-subtle)",
-                borderRadius: "var(--radius-sm)",
-              }}
-            >
-              Aún no se han registrado artículos en este procedimiento.
-            </div>
+            <p style={{ fontSize: 13, color: "var(--text-muted)", margin: "12px 0" }}>
+              Sin artículos registrados todavía.
+            </p>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div>
               {act.loot_items.map((item) => (
                 <div
                   key={item.id}
+                  className="list-row"
                   style={{
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: 10,
-                    padding: "10px 12px",
-                    background: "var(--bg-input)",
-                    border: "1px solid var(--border-subtle)",
-                    borderRadius: "var(--radius-sm)",
+                    padding: "10px 4px",
                   }}
                 >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{item.name}</div>
-                    <div className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                      Cantidad: {item.quantity}
-                    </div>
-                  </div>
+                  <span style={{ fontWeight: 500, fontSize: 14 }}>{item.name}</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className="btn btn-ghost btn-sm"
                       onClick={() =>
                         item.quantity > 1 && onUpdateLoot(item.id, item.quantity - 1)
                       }
@@ -311,12 +293,12 @@ export function LiveOperationPanel({
                     >
                       <Minus size={13} />
                     </button>
-                    <span className="mono" style={{ minWidth: 28, textAlign: "center", fontWeight: 700 }}>
+                    <span className="mono" style={{ minWidth: 26, textAlign: "center", fontWeight: 700, fontSize: 13 }}>
                       {item.quantity}
                     </span>
                     <button
                       type="button"
-                      className="btn btn-secondary btn-sm"
+                      className="btn btn-ghost btn-sm"
                       onClick={() => onUpdateLoot(item.id, item.quantity + 1)}
                       aria-label={`Sumar ${item.name}`}
                     >
@@ -329,7 +311,7 @@ export function LiveOperationPanel({
                       aria-label={`Eliminar ${item.name}`}
                       style={{ color: "#f87171" }}
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 </div>
@@ -338,44 +320,36 @@ export function LiveOperationPanel({
           )}
         </div>
 
-        {/* Parallel Optional /133 Panel */}
-        <div
-          className="card"
-          style={{
-            borderColor: act.alert_133_used
-              ? "rgba(245, 158, 11, 0.55)"
-              : "var(--border-subtle)",
-          }}
-        >
-          <div className="card-header">
-            <div>
-              <h3 className="card-title">
-                <ShieldAlert size={18} color="var(--amber)" />
-                Entorno paralelo /133 (Opcional)
-              </h3>
-              <p className="card-subtitle">
-                Indica que los sujetos descendieron del vehículo y comenzarán a abatir oficiales.
-              </p>
-            </div>
+        {/* Right: /133 Paralelo */}
+        <div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 12,
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+              Protocolo paralelo /133
+            </h3>
             {act.alert_133_used ? (
               <span className="badge badge-amber">
-                <CheckCircle2 size={13} /> ACTIVADO
+                <CheckCircle2 size={12} /> Activado
               </span>
             ) : (
-              <span className="badge badge-neutral">No utilizado</span>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>Opcional</span>
             )}
           </div>
 
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label htmlFor="alert-133-text">Texto del /133</label>
-            <textarea
-              id="alert-133-text"
-              className="textarea mono"
-              value={alert133Draft}
-              onChange={(e) => setAlert133Draft(e.target.value)}
-              rows={4}
-            />
-          </div>
+          <textarea
+            id="alert-133-text"
+            className="textarea mono"
+            value={alert133Draft}
+            onChange={(e) => setAlert133Draft(e.target.value)}
+            rows={4}
+            style={{ marginBottom: 12, fontSize: 12.5 }}
+          />
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <button
@@ -384,7 +358,7 @@ export function LiveOperationPanel({
               onClick={handleActivate133}
               disabled={alertBusy}
             >
-              <AlertOctagon size={16} />
+              <AlertOctagon size={15} />
               {act.alert_133_used ? "Actualizar y copiar /133" : "Activar y copiar /133"}
             </button>
             <button
@@ -392,8 +366,8 @@ export function LiveOperationPanel({
               className="btn btn-secondary"
               onClick={() => copyText("133", alert133Draft)}
             >
-              {copiedKey === "133" ? <Check size={15} /> : <Copy size={15} />}
-              {copiedKey === "133" ? "Copiado" : "Solo copiar"}
+              {copiedKey === "133" ? <Check size={14} /> : <Copy size={14} />}
+              {copiedKey === "133" ? "Copiado" : "Copiar"}
             </button>
             {act.alert_133_used && (
               <button
@@ -402,7 +376,7 @@ export function LiveOperationPanel({
                 onClick={handleDeactivate133}
                 disabled={alertBusy}
               >
-                Marcar como no utilizado
+                Desactivar
               </button>
             )}
           </div>

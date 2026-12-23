@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  ExternalLink,
-  FileSearch,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-} from "lucide-react";
+import { ExternalLink, RefreshCw, Search, ShieldCheck } from "lucide-react";
 
 import { authApi } from "../api/client";
 import type { AuditLogEntry } from "../types";
@@ -17,7 +11,7 @@ const CATEGORY_TABS: { value: CategoryFilter; label: string }[] = [
   { value: "", label: "Todos" },
   { value: "operations", label: "Operaciones" },
   { value: "discord", label: "Discord" },
-  { value: "auth", label: "Accesos / Auth" },
+  { value: "auth", label: "Accesos" },
 ];
 
 function actionBadgeClass(action: string): string {
@@ -67,66 +61,64 @@ export function AuditLogView() {
   }, [fetchLogs]);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <FileSearch size={18} color="var(--amber)" />
-              Registro de Auditoría y Logs del Sistema
-            </h2>
-            <p className="card-subtitle">
-              Acceso exclusivo para administradores autorizados de Angels of Death (AOD).
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <a
-              href="/admin/"
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-secondary btn-sm"
-              style={{ textDecoration: "none" }}
-            >
-              <ExternalLink size={13} />
-              Panel Django Admin
-            </a>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={fetchLogs}
-              disabled={loading}
-            >
-              <RefreshCw size={13} />
-              {loading ? "Actualizando..." : "Actualizar"}
-            </button>
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-            marginBottom: 16,
-            padding: "10px 14px",
-            background: "var(--bg-input)",
-            border: "1px solid var(--border-subtle)",
-            borderRadius: "var(--radius-sm)",
-            fontSize: 12,
-          }}
-        >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, color: "var(--text-secondary)" }}>
-            <ShieldCheck size={14} color="var(--emerald)" />
-            Administradores con acceso completo:
-            <strong className="mono" style={{ color: "var(--text-primary)" }}>
+    <div>
+      <div
+        className="section-block"
+        style={{
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
+            Auditoría y Logs
+          </h2>
+          <p
+            style={{
+              margin: "6px 0 0",
+              fontSize: 12.5,
+              color: "var(--text-muted)",
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+            }}
+          >
+            <ShieldCheck size={13} color="var(--emerald)" />
+            Admins:{" "}
+            <span className="mono" style={{ color: "var(--text-secondary)" }}>
               {adminIds.join(" · ") || "563180352911310853 · 1095390976446578829"}
-            </strong>
-          </span>
-          <span className="badge badge-neutral mono">{total} eventos registrados</span>
+            </span>
+            · {total} eventos
+          </p>
         </div>
 
+        <div style={{ display: "flex", gap: 8 }}>
+          <a
+            href="/admin/"
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-secondary btn-sm"
+            style={{ textDecoration: "none" }}
+          >
+            <ExternalLink size={13} />
+            Django Admin
+          </a>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={fetchLogs}
+            disabled={loading}
+          >
+            <RefreshCw size={13} />
+            {loading ? "Cargando..." : "Actualizar"}
+          </button>
+        </div>
+      </div>
+
+      <div className="section-block">
         <div
           style={{
             display: "flex",
@@ -152,7 +144,7 @@ export function AuditLogView() {
 
           <div style={{ position: "relative", minWidth: 260 }}>
             <Search
-              size={15}
+              size={14}
               style={{
                 position: "absolute",
                 left: 11,
@@ -163,10 +155,10 @@ export function AuditLogView() {
             />
             <input
               className="input"
-              style={{ paddingLeft: 34 }}
+              style={{ paddingLeft: 32 }}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por usuario, ID o detalle..."
+              placeholder="Buscar por usuario, ID o acción..."
             />
           </div>
         </div>
@@ -178,17 +170,9 @@ export function AuditLogView() {
         )}
 
         {logs.length === 0 ? (
-          <div
-            style={{
-              padding: "32px 16px",
-              textAlign: "center",
-              color: "var(--text-muted)",
-              border: "1px dashed var(--border-subtle)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
-            {loading ? "Cargando eventos..." : "No hay registros de auditoría para este filtro."}
-          </div>
+          <p style={{ padding: "28px 0", textAlign: "center", color: "var(--text-muted)", fontSize: 13.5 }}>
+            {loading ? "Cargando eventos..." : "Sin eventos registrados."}
+          </p>
         ) : (
           <div className="table-wrap">
             <table className="rules-table">

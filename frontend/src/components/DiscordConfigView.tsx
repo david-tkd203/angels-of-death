@@ -1,12 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import {
-  CheckCircle2,
-  Plus,
-  Send,
-  Settings,
-  Shield,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle2, Plus, Send, Trash2 } from "lucide-react";
 
 import type {
   DeliveryMode,
@@ -116,94 +109,71 @@ export function DiscordConfigView({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <Settings size={18} color="var(--discord)" />
-              Integración con Discord (Paso 1 OAuth2 · Paso 2 Webhooks / Bot)
-            </h2>
-            <p className="card-subtitle">
-              Configure los canales donde se publicarán automáticamente las bitácoras formales y evidencias.
-            </p>
-          </div>
-          <span className="badge badge-neutral mono">AOD: 1572216667205804065</span>
+    <div>
+      <div className="section-block">
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>
+          Integración con Discord
+        </h2>
+        <p style={{ margin: "6px 0 14px", fontSize: 13.5, color: "var(--text-secondary)" }}>
+          Canales configurados para el envío automático de bitácoras formales y evidencias.
+        </p>
+        <div className="spec-strip mono">
+          <span>
+            AOD Interno: <strong>1572216667205804065</strong>
+          </span>
+          <span>
+            La Nación RP OD: <strong>1491970695306149898</strong>
+          </span>
         </div>
+      </div>
 
-        <div className="grid-2" style={{ marginBottom: 16 }}>
-          <div className="stat-card">
-            <div className="stat-label">Servidor Interno Angels of Death</div>
-            <div className="mono" style={{ marginTop: 6, fontSize: 15, fontWeight: 700 }}>
-              1572216667205804065
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="stat-label">Servidor La Nación Roleplay OD</div>
-            <div className="mono" style={{ marginTop: 6, fontSize: 15, fontWeight: 700 }}>
-              1491970695306149898
-            </div>
-          </div>
+      {statusMsg && (
+        <div
+          className={`alert-banner ${statusMsg.type === "ok" ? "alert-success" : "alert-error"}`}
+          style={{ marginTop: 18 }}
+        >
+          {statusMsg.text}
         </div>
+      )}
 
-        {statusMsg && (
-          <div
-            className={`alert-banner ${statusMsg.type === "ok" ? "alert-success" : "alert-error"}`}
-            style={{ marginBottom: 16 }}
-          >
-            {statusMsg.text}
-          </div>
-        )}
-
-        <h3 style={{ margin: "0 0 10px", fontSize: 14, color: "var(--text-secondary)" }}>
-          Canales configurados ({channels.length})
+      <div className="section-block">
+        <h3 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 600, color: "var(--text-secondary)" }}>
+          Canales activos ({channels.length})
         </h3>
 
         {channels.length === 0 ? (
-          <div
-            style={{
-              padding: "20px 14px",
-              textAlign: "center",
-              color: "var(--text-muted)",
-              fontSize: 13,
-              border: "1px dashed var(--border-subtle)",
-              borderRadius: "var(--radius-sm)",
-              marginBottom: 18,
-            }}
-          >
-            Todavía no hay canales de Discord registrados. Agregue un Webhook o Bot abajo.
-          </div>
+          <p style={{ fontSize: 13.5, color: "var(--text-muted)", margin: 0 }}>
+            Todavía no hay canales de Discord registrados.
+          </p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
+          <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
             {channels.map((ch) => (
               <div
                 key={ch.id}
+                className="list-row"
                 style={{
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: 12,
-                  padding: "12px 14px",
-                  background: "var(--bg-input)",
-                  border: "1px solid var(--border-subtle)",
-                  borderRadius: "var(--radius-sm)",
+                  padding: "14px 4px",
                   flexWrap: "wrap",
                 }}
               >
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <strong style={{ fontSize: 14 }}>{ch.name}</strong>
+                    <strong style={{ fontSize: 14.5 }}>{ch.name}</strong>
                     {ch.is_default && (
                       <span className="badge badge-emerald">
-                        <CheckCircle2 size={12} /> Por defecto
+                        <CheckCircle2 size={11} /> Por defecto
                       </span>
                     )}
                     <span className="badge badge-neutral">{ch.delivery_mode}</span>
                   </div>
-                  <div className="mono" style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
-                    Servidor: {ch.guild_id || "Personalizado"}
+                  <div className="mono" style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 3 }}>
+                    Servidor {ch.guild_id || "Personalizado"}
                     {ch.delivery_mode === "BOT" && ch.channel_id
-                      ? ` · Canal ID: ${ch.channel_id}`
+                      ? ` · Canal ${ch.channel_id}`
                       : ch.has_webhook
                         ? " · Webhook activo"
                         : ""}
@@ -235,125 +205,119 @@ export function DiscordConfigView({
             ))}
           </div>
         )}
+      </div>
 
-        {isAdmin ? (
-          <form
-            onSubmit={handleSubmit}
-            style={{
-              paddingTop: 18,
-              borderTop: "1px solid var(--border-subtle)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 14,
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: 15, display: "flex", alignItems: "center", gap: 8 }}>
-              <Shield size={16} color="var(--crimson)" />
-              Agregar canal de destino (Solo Administrador AOD)
-            </h3>
+      {isAdmin ? (
+        <form
+          onSubmit={handleSubmit}
+          className="section-block"
+          style={{ display: "flex", flexDirection: "column", gap: 16 }}
+        >
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+            Agregar canal de destino
+          </h3>
 
-            <div className="grid-3">
+          <div className="grid-3">
+            <div className="field">
+              <label htmlFor="ch-name">Nombre del destino</label>
+              <input
+                id="ch-name"
+                className="input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ej. Bitácora OD 2 AOD"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="ch-server">Servidor</label>
+              <select
+                id="ch-server"
+                className="select"
+                value={serverType}
+                onChange={(e) => handleServerChange(e.target.value as ServerType)}
+              >
+                <option value="AOD_INTERNAL">Angels of Death (Interno)</option>
+                <option value="NACION_RP">La Nación Roleplay OD</option>
+                <option value="CUSTOM">Otro servidor</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="ch-guild">ID del Servidor (Guild ID)</label>
+              <input
+                id="ch-guild"
+                className="input mono"
+                value={guildId}
+                onChange={(e) => setGuildId(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="ch-mode">Modo de envío</label>
+              <select
+                id="ch-mode"
+                className="select"
+                value={deliveryMode}
+                onChange={(e) => setDeliveryMode(e.target.value as DeliveryMode)}
+              >
+                <option value="BOT">Bot de Discord (Channel ID + DISCORD_BOT_TOKEN)</option>
+                <option value="WEBHOOK">Webhook de Discord</option>
+              </select>
+            </div>
+
+            {deliveryMode === "WEBHOOK" ? (
               <div className="field">
-                <label htmlFor="ch-name">Nombre del destino</label>
+                <label htmlFor="ch-webhook">URL del Webhook de Discord</label>
                 <input
-                  id="ch-name"
-                  className="input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej. Bitácoras AOD"
+                  id="ch-webhook"
+                  type="url"
+                  className="input mono"
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                  placeholder="https://discord.com/api/webhooks/..."
                   required
                 />
               </div>
-
+            ) : (
               <div className="field">
-                <label htmlFor="ch-server">Servidor</label>
-                <select
-                  id="ch-server"
-                  className="select"
-                  value={serverType}
-                  onChange={(e) => handleServerChange(e.target.value as ServerType)}
-                >
-                  <option value="AOD_INTERNAL">Angels of Death (Interno)</option>
-                  <option value="NACION_RP">La Nación Roleplay</option>
-                  <option value="CUSTOM">Otro servidor</option>
-                </select>
-              </div>
-
-              <div className="field">
-                <label htmlFor="ch-guild">ID del Servidor (Guild ID)</label>
+                <label htmlFor="ch-channel-id">ID del Canal de Discord</label>
                 <input
-                  id="ch-guild"
+                  id="ch-channel-id"
                   className="input mono"
-                  value={guildId}
-                  onChange={(e) => setGuildId(e.target.value)}
+                  value={channelId}
+                  onChange={(e) => setChannelId(e.target.value)}
+                  placeholder="Ej. 1509715831066722544"
+                  required
                 />
               </div>
-            </div>
-
-            <div className="grid-2">
-              <div className="field">
-                <label htmlFor="ch-mode">Modo de envío</label>
-                <select
-                  id="ch-mode"
-                  className="select"
-                  value={deliveryMode}
-                  onChange={(e) => setDeliveryMode(e.target.value as DeliveryMode)}
-                >
-                  <option value="WEBHOOK">Webhook de Discord (Recomendado)</option>
-                  <option value="BOT">Bot de Discord (Channel ID + DISCORD_BOT_TOKEN)</option>
-                </select>
-              </div>
-
-              {deliveryMode === "WEBHOOK" ? (
-                <div className="field">
-                  <label htmlFor="ch-webhook">URL del Webhook de Discord</label>
-                  <input
-                    id="ch-webhook"
-                    type="url"
-                    className="input mono"
-                    value={webhookUrl}
-                    onChange={(e) => setWebhookUrl(e.target.value)}
-                    placeholder="https://discord.com/api/webhooks/..."
-                    required
-                  />
-                </div>
-              ) : (
-                <div className="field">
-                  <label htmlFor="ch-channel-id">ID del Canal de Discord</label>
-                  <input
-                    id="ch-channel-id"
-                    className="input mono"
-                    value={channelId}
-                    onChange={(e) => setChannelId(e.target.value)}
-                    placeholder="Ej. 1572216667205804099"
-                    required
-                  />
-                </div>
-              )}
-            </div>
-
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-              <input
-                type="checkbox"
-                checked={isDefault}
-                onChange={(e) => setIsDefault(e.target.checked)}
-              />
-              Establecer como canal predeterminado para publicación de bitácoras
-            </label>
-
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>
-                <Plus size={16} />
-                {submitting ? "Guardando..." : "Guardar canal de Discord"}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-            Solo los administradores de Angels of Death pueden agregar o modificar Webhooks y canales de Discord.
+            )}
           </div>
-        )}
-      </div>
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={isDefault}
+              onChange={(e) => setIsDefault(e.target.checked)}
+            />
+            Establecer como canal predeterminado para publicación de bitácoras
+          </label>
+
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <button type="submit" className="btn btn-primary" disabled={submitting}>
+              <Plus size={15} />
+              {submitting ? "Guardando..." : "Guardar canal"}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="section-block" style={{ fontSize: 13, color: "var(--text-muted)" }}>
+          Solo los administradores de Angels of Death MC pueden modificar canales de Discord.
+        </div>
+      )}
     </div>
   );
 }

@@ -80,6 +80,7 @@ export interface CriminalAct {
   participant_count: number;
   participant_nicknames: string[];
   clothing_color: string;
+  rival_clothing_color?: string;
   vehicle_model: string;
   vehicle_color: string;
   postal_code: string;
@@ -119,6 +120,7 @@ export interface StartActPayload {
   participant_count: number;
   participant_nicknames: string[];
   clothing_color: string;
+  rival_clothing_color?: string;
   vehicle_model: string;
   vehicle_color: string;
   postal_code: string;

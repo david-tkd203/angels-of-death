@@ -62,6 +62,28 @@ class CriminalActWorkflowTests(TestCase):
         self.assertIn("Medio (con bolso)", response.data["alert_133_text"])
         self.assertFalse(response.data["alert_133_used"])
 
+    def test_start_guerra_de_bandas_uses_single_133_with_gang_colors_cp_and_police_help(self):
+        payload = {
+            "crime_type": "Guerra de Bandas",
+            "participant_count": 3,
+            "participant_nicknames": ["Azazel", "Penumbra", "Clona"],
+            "clothing_color": "Rojo",
+            "rival_clothing_color": "Azul",
+            "vehicle_model": "",
+            "vehicle_color": "",
+            "postal_code": "5020",
+            "weapon_caliber": "Bajo",
+        }
+        response = self.client.post(reverse("act-list"), payload, format="json")
+        self.assertEqual(response.status_code, 201)
+        entorno = response.data["entorno_text"]
+        self.assertIn("/133 Guerra de Bandas", entorno)
+        self.assertIn("CP 5020", entorno)
+        self.assertIn("Rojo", entorno)
+        self.assertIn("Azul", entorno)
+        self.assertIn("fuerzas de orden público para frenar a los delincuentes", entorno)
+        self.assertEqual(response.data["alert_133_text"], "")
+
     def test_start_criminal_act_rejects_empty_participant_nicknames(self):
         payload = {
             "crime_type": "24/7",

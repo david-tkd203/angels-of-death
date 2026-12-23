@@ -86,6 +86,7 @@ class CriminalAct(models.Model):
     participant_count = models.PositiveSmallIntegerField(default=1)
     participant_nicknames = models.JSONField(default=list)
     clothing_color = models.CharField(max_length=100, blank=True, default="")
+    rival_clothing_color = models.CharField(max_length=100, blank=True, default="")
     vehicle_model = models.CharField(max_length=100, blank=True, default="")
     vehicle_color = models.CharField(max_length=100, blank=True, default="")
     postal_code = models.CharField(max_length=32, blank=True, default="")

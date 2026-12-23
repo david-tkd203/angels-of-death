@@ -17,7 +17,7 @@ import {
 
 import { findEstablishedRobbery } from "../data/robberyRules";
 import type { CriminalAct } from "../types";
-import { formatStopwatch } from "../utils/formatters";
+import { formatStopwatch, isGangWarCrime } from "../utils/formatters";
 
 const QUICK_LOOT = ["Lingotes de oro", "Coca leaf", "Joyas", "Bolsas de dinero"];
 
@@ -106,6 +106,7 @@ export function LiveOperationPanel({
     }
   };
 
+  const isGangWar = isGangWarCrime(act.crime_type);
   const robberyRule = findEstablishedRobbery(act.crime_type);
   const past10Min = elapsedSeconds >= 600;
   const past25Min = elapsedSeconds >= 1500;
@@ -141,8 +142,10 @@ export function LiveOperationPanel({
             {act.crime_type}
           </h2>
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
-            {act.participant_nicknames.join(", ")} · {act.vehicle_model} ({act.vehicle_color}) ·{" "}
-            {act.clothing_color}
+            {act.participant_nicknames.join(", ")}
+            {isGangWar
+              ? ` · Banda AOD (${act.clothing_color || "Rojo"}) vs Banda rival (${act.rival_clothing_color || "N/A"})`
+              : ` · ${act.vehicle_model} (${act.vehicle_color}) · ${act.clothing_color}`}
           </p>
 
           {robberyRule && (
@@ -250,7 +253,9 @@ export function LiveOperationPanel({
           }}
         >
           <span className="section-eyebrow" style={{ margin: 0 }}>
-            Entorno inicial (/133) y captura rápida
+            {isGangWar
+              ? "Entorno único (/133 Guerra de Bandas) y captura rápida"
+              : "Entorno inicial (/133) y captura rápida"}
           </span>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button
@@ -398,69 +403,88 @@ export function LiveOperationPanel({
           )}
         </div>
 
-        {/* Right: /133 Paralelo */}
-        <div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 12,
-            }}
-          >
-            <h3 className="card-title" style={{ fontSize: 16 }}>
-              Protocolo paralelo /133
+        {/* Right: /133 Paralelo (standard) OR Single /133 Gang War reminder */}
+        {isGangWar ? (
+          <div>
+            <h3 className="card-title" style={{ fontSize: 16, marginBottom: 12 }}>
+              Protocolo Guerra de Bandas (#sec-21)
             </h3>
-            {act.alert_133_used ? (
-              <span className="badge badge-amber">
-                <CheckCircle2 size={11} /> Activado
+            <div className="spec-strip" style={{ flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
+              <span>
+                <strong>Entorno único /133:</strong> en Guerra de Bandas se envía solo el /133 inicial (sin segundo /133 de abatimiento).
               </span>
-            ) : (
-              <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                OPCIONAL
+              <span>
+                <strong>Regla clave:</strong> enfrentamiento 1 vs 1, sin policía ni 3ras ODs, rol previo obligatorio.
               </span>
-            )}
+              <span>
+                <strong>Cierre:</strong> cateo permitido; el bando ganador queda obligado a dar atención médica.
+              </span>
+            </div>
           </div>
-
-          <textarea
-            id="alert-133-text"
-            className="textarea mono"
-            value={alert133Draft}
-            onChange={(e) => setAlert133Draft(e.target.value)}
-            rows={4}
-            style={{ marginBottom: 12, fontSize: 12.5 }}
-          />
-
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn btn-amber"
-              onClick={handleActivate133}
-              disabled={alertBusy}
+        ) : (
+          <div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 12,
+              }}
             >
-              <AlertOctagon size={15} />
-              {act.alert_133_used ? "Actualizar y copiar /133" : "Activar y copiar /133"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => copyText("133", alert133Draft)}
-            >
-              {copiedKey === "133" ? <Check size={14} /> : <Copy size={14} />}
-              {copiedKey === "133" ? "Copiado" : "Copiar"}
-            </button>
-            {act.alert_133_used && (
+              <h3 className="card-title" style={{ fontSize: 16 }}>
+                Protocolo paralelo /133
+              </h3>
+              {act.alert_133_used ? (
+                <span className="badge badge-amber">
+                  <CheckCircle2 size={11} /> Activado
+                </span>
+              ) : (
+                <span className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  OPCIONAL
+                </span>
+              )}
+            </div>
+
+            <textarea
+              id="alert-133-text"
+              className="textarea mono"
+              value={alert133Draft}
+              onChange={(e) => setAlert133Draft(e.target.value)}
+              rows={4}
+              style={{ marginBottom: 12, fontSize: 12.5 }}
+            />
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 type="button"
-                className="btn btn-ghost"
-                onClick={handleDeactivate133}
+                className="btn btn-amber"
+                onClick={handleActivate133}
                 disabled={alertBusy}
               >
-                Desactivar
+                <AlertOctagon size={15} />
+                {act.alert_133_used ? "Actualizar y copiar /133" : "Activar y copiar /133"}
               </button>
-            )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => copyText("133", alert133Draft)}
+              >
+                {copiedKey === "133" ? <Check size={14} /> : <Copy size={14} />}
+                {copiedKey === "133" ? "Copiado" : "Copiar"}
+              </button>
+              {act.alert_133_used && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={handleDeactivate133}
+                  disabled={alertBusy}
+                >
+                  Desactivar
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

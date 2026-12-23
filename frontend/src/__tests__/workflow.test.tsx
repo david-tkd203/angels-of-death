@@ -78,6 +78,23 @@ describe("formatters", () => {
     expect(text).toContain("CP 3012");
     expect(text).toContain("Kamacho");
   });
+
+  it("builds a single /133 entorno for Guerra de Bandas with our color, rival color, CP and police help", () => {
+    const text = buildEntornoPreview({
+      crimeType: "Guerra de Bandas",
+      participantCount: 4,
+      clothingColor: "Rojo",
+      rivalClothingColor: "Verde",
+      vehicleModel: "",
+      vehicleColor: "",
+      postalCode: "8104",
+    });
+    expect(text).toContain("/133 Guerra de Bandas");
+    expect(text).toContain("CP 8104");
+    expect(text).toContain("Rojo");
+    expect(text).toContain("Verde");
+    expect(text).toContain("fuerzas de orden público para frenar a los delincuentes");
+  });
 });
 
 describe("Criminal Act live UI workflow", () => {

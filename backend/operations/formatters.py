@@ -78,6 +78,10 @@ def format_police_summary(dip_count: int, pn_count: int) -> str:
     return " y ".join(parts)
 
 
+def is_gang_war_crime(crime_type: str | None) -> bool:
+    return "guerra de bandas" in (crime_type or "").lower()
+
+
 def _format_clothing_clause(clothing_color: str) -> str:
     clean = clothing_color.strip()
     lower = clean.lower()
@@ -87,6 +91,16 @@ def _format_clothing_clause(clothing_color: str) -> str:
 
 
 def format_entorno(act: CriminalAct) -> str:
+    if is_gang_war_crime(act.crime_type):
+        our_color = (act.clothing_color or "Rojo").strip()
+        rival_color = (act.rival_clothing_color or "sin especificar").strip()
+        return (
+            f"/133 Guerra de Bandas en el CP {act.postal_code}. "
+            f"Se reporta un enfrentamiento entre sujetos con vestimenta de color {our_color} "
+            f"y sujetos con vestimenta de color {rival_color}. "
+            f"Se requiere la ayuda de las fuerzas de orden público para frenar a los delincuentes."
+        )
+
     sujetos = "sujeto" if act.participant_count == 1 else "sujetos"
     clothing_clause = _format_clothing_clause(act.clothing_color)
     caliber_clause = (
@@ -103,6 +117,9 @@ def format_entorno(act: CriminalAct) -> str:
 
 
 def format_alert_133(act: CriminalAct) -> str:
+    if is_gang_war_crime(act.crime_type):
+        # Guerra de Bandas uses a single /133 entorno (no secondary officer-engagement /133).
+        return ""
     sujetos = "el sujeto" if act.participant_count == 1 else f"los {act.participant_count} sujetos"
     clothing_clause = _format_clothing_clause(act.clothing_color)
     caliber_clause = (
@@ -110,12 +127,6 @@ def format_alert_133(act: CriminalAct) -> str:
         if act.weapon_caliber and act.weapon_caliber.strip()
         else ""
     )
-    if "guerra de bandas" in act.crime_type.lower():
-        return (
-            f"/133 Guerra de Bandas en el CP {act.postal_code}. {sujetos.capitalize()} "
-            f"{clothing_clause}{caliber_clause} descendieron del "
-            f"vehículo {act.vehicle_model} ({act.vehicle_color})."
-        )
     return (
         f"/133 Se informa que {sujetos} {clothing_clause}"
         f"{caliber_clause} descendieron del vehículo {act.vehicle_model} de color "
@@ -247,6 +258,17 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         else ""
     )
 
+    rival_line_official = (
+        f"**Banda rival (color):** {act.rival_clothing_color.strip()}\n"
+        if act.rival_clothing_color and act.rival_clothing_color.strip()
+        else ""
+    )
+    rival_line_banner = (
+        f"**BANDA RIVAL (COLOR):** {act.rival_clothing_color.strip()}\n"
+        if act.rival_clothing_color and act.rival_clothing_color.strip()
+        else ""
+    )
+
     if act.bitacora_style == CriminalAct.BitacoraStyle.BANNER:
         police_outcome = (
             "SIN PRESENCIA"
@@ -262,6 +284,7 @@ def format_formal_bitacora(act: CriminalAct) -> str:
             f"**RESULTADO:** {outcome_short} ({reason_label})\n"
             f"**PARTICIPANTES ({act.participant_count}):** {nicknames_str}\n"
             f"{gear_line_banner}"
+            f"{rival_line_banner}"
             f"{caliber_line}"
             f"**PROTOCOLO /133:** {alert_133_status}\n"
             f"**FUERZAS POLICIALES:** {police_str}\n\n"
@@ -284,6 +307,7 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         f"**Actividad:** Procedimiento a {act.crime_type}{cp_suffix}\n"
         f"**Integrantes ({act.participant_count}):** {nicknames_str}\n"
         f"{gear_line_official}"
+        f"{rival_line_official}"
         f"{caliber_line}"
         f"**Protocolo /133:** {alert_133_status}\n"
         f"**Presencia policial:** {police_str}\n\n"

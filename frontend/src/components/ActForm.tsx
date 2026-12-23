@@ -21,7 +21,7 @@ import {
   type CaliberTier,
 } from "../data/robberyRules";
 import type { DiscordChannelConfig, MemberSummary, StartActPayload } from "../types";
-import { buildEntornoPreview } from "../utils/formatters";
+import { buildEntornoPreview, isGangWarCrime } from "../utils/formatters";
 
 interface ActFormProps {
   defaultNickname: string;
@@ -53,6 +53,7 @@ export function ActForm({
   );
   const [nicknameInput, setNicknameInput] = useState("");
   const [clothingColor, setClothingColor] = useState("Negro y rojo (oficial AOD)");
+  const [rivalClothingColor, setRivalClothingColor] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [vehicleColor, setVehicleColor] = useState("");
   const [postalCode, setPostalCode] = useState("");
@@ -65,6 +66,11 @@ export function ActForm({
   const selectCrimePreset = (name: string) => {
     setCustomMode(false);
     setCrimeType(name);
+    if (isGangWarCrime(name)) {
+      setClothingColor("Rojo");
+    } else if (clothingColor === "Rojo") {
+      setClothingColor("Negro y rojo (oficial AOD)");
+    }
     const est = findEstablishedRobbery(name);
     if (est) {
       setWeaponCaliber(est.defaultCaliber);
@@ -135,10 +141,13 @@ export function ActForm({
     }
   };
 
+  const isGangWar = isGangWarCrime(crimeType);
+
   const previewText = buildEntornoPreview({
     crimeType,
     participantCount: Math.max(participantCount, nicknames.length || 1),
     clothingColor,
+    rivalClothingColor,
     vehicleModel,
     vehicleColor,
     postalCode,
@@ -176,7 +185,14 @@ export function ActForm({
       setError("Debe registrar al menos un apodo de los integrantes participantes.");
       return;
     }
-    if (
+    if (isGangWar) {
+      if (!postalCode.trim() || !clothingColor.trim() || !rivalClothingColor.trim()) {
+        setError(
+          "Para Guerra de Bandas complete el código postal (CP), color de nuestra banda y color de la otra banda.",
+        );
+        return;
+      }
+    } else if (
       !clothingColor.trim() ||
       !vehicleModel.trim() ||
       !vehicleColor.trim() ||
@@ -207,8 +223,9 @@ export function ActForm({
           participant_count: Math.max(participantCount, finalNicknames.length),
           participant_nicknames: finalNicknames,
           clothing_color: clothingColor.trim(),
-          vehicle_model: vehicleModel.trim(),
-          vehicle_color: vehicleColor.trim(),
+          rival_clothing_color: isGangWar ? rivalClothingColor.trim() : "",
+          vehicle_model: isGangWar ? "" : vehicleModel.trim(),
+          vehicle_color: isGangWar ? "" : vehicleColor.trim(),
           postal_code: postalCode.trim(),
           weapon_caliber: weaponCaliber.trim(),
         },
@@ -365,42 +382,69 @@ export function ActForm({
             </div>
           </div>
 
-          {/* Clothing + Vehicle */}
-          <div className="grid-3">
-            <div className="field">
-              <label htmlFor="clothing-color">Vestimenta</label>
-              <input
-                id="clothing-color"
-                className="input"
-                value={clothingColor}
-                onChange={(e) => setClothingColor(e.target.value)}
-                placeholder="Ej. Negro y rojo"
-                required
-              />
+          {/* Clothing + Rival (Gang War) OR Clothing + Vehicle (Standard) */}
+          {isGangWar ? (
+            <div className="grid-2">
+              <div className="field">
+                <label htmlFor="clothing-color">Color de vestimenta nuestra banda (AOD)</label>
+                <input
+                  id="clothing-color"
+                  className="input"
+                  value={clothingColor}
+                  onChange={(e) => setClothingColor(e.target.value)}
+                  placeholder="Ej. Rojo"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="rival-clothing-color">Color de vestimenta de la otra banda</label>
+                <input
+                  id="rival-clothing-color"
+                  className="input"
+                  value={rivalClothingColor}
+                  onChange={(e) => setRivalClothingColor(e.target.value)}
+                  placeholder="Ej. Azul, Verde, Morado, Negro..."
+                  required
+                />
+              </div>
             </div>
-            <div className="field">
-              <label htmlFor="vehicle-model">Modelo del vehículo</label>
-              <input
-                id="vehicle-model"
-                className="input"
-                value={vehicleModel}
-                onChange={(e) => setVehicleModel(e.target.value)}
-                placeholder="Ej. Kamacho, Kuruma"
-                required
-              />
+          ) : (
+            <div className="grid-3">
+              <div className="field">
+                <label htmlFor="clothing-color">Vestimenta</label>
+                <input
+                  id="clothing-color"
+                  className="input"
+                  value={clothingColor}
+                  onChange={(e) => setClothingColor(e.target.value)}
+                  placeholder="Ej. Negro y rojo"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="vehicle-model">Modelo del vehículo</label>
+                <input
+                  id="vehicle-model"
+                  className="input"
+                  value={vehicleModel}
+                  onChange={(e) => setVehicleModel(e.target.value)}
+                  placeholder="Ej. Kamacho, Kuruma"
+                  required
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="vehicle-color">Color de la camioneta / vehículo</label>
+                <input
+                  id="vehicle-color"
+                  className="input"
+                  value={vehicleColor}
+                  onChange={(e) => setVehicleColor(e.target.value)}
+                  placeholder="Ej. Negro mate"
+                  required
+                />
+              </div>
             </div>
-            <div className="field">
-              <label htmlFor="vehicle-color">Color de la camioneta / vehículo</label>
-              <input
-                id="vehicle-color"
-                className="input"
-                value={vehicleColor}
-                onChange={(e) => setVehicleColor(e.target.value)}
-                placeholder="Ej. Negro mate"
-                required
-              />
-            </div>
-          </div>
+          )}
 
           {/* Participants */}
           <div className="field">
@@ -533,7 +577,7 @@ export function ActForm({
               }}
             >
               <span className="section-eyebrow" style={{ margin: 0 }}>
-                Vista previa · /133
+                {isGangWar ? "Entorno único · /133 Guerra de Bandas" : "Vista previa · /133"}
               </span>
               <button
                 type="button"

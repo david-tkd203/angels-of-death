@@ -26,18 +26,29 @@ export function formatCurrency(amount: number): string {
   return `$${safe.toLocaleString("es-CL")}`;
 }
 
+export function isGangWarCrime(crimeType: string | null | undefined): boolean {
+  return (crimeType || "").toLowerCase().includes("guerra de bandas");
+}
+
 export function buildEntornoPreview(params: {
   crimeType: string;
   participantCount: number;
   clothingColor: string;
+  rivalClothingColor?: string;
   vehicleModel: string;
   vehicleColor: string;
   postalCode: string;
   weaponCaliber?: string;
 }): string {
+  const cp = params.postalCode.trim() || "[CP]";
+  if (isGangWarCrime(params.crimeType)) {
+    const ourColor = params.clothingColor.trim() || "Rojo";
+    const rivalColor = params.rivalClothingColor?.trim() || "[Color otra banda]";
+    return `/133 Guerra de Bandas en el CP ${cp}. Se reporta un enfrentamiento entre sujetos con vestimenta de color ${ourColor} y sujetos con vestimenta de color ${rivalColor}. Se requiere la ayuda de las fuerzas de orden público para frenar a los delincuentes.`;
+  }
+
   const sujetos = params.participantCount === 1 ? "sujeto" : "sujetos";
   const crime = params.crimeType.trim() || "[Tipo de delito]";
-  const cp = params.postalCode.trim() || "[CP]";
   const clothingRaw = params.clothingColor.trim() || "[Color de vestimenta]";
   const clothingClause = /^(vestimenta|ropa)\b/i.test(clothingRaw)
     ? `con ${clothingRaw}`

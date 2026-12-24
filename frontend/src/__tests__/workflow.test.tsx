@@ -148,8 +148,9 @@ describe("Criminal Act live UI workflow", () => {
     );
   });
 
-  it("renders LiveOperationPanel stopwatch, loot list, parallel /133 and finish button", async () => {
+  it("renders LiveOperationPanel stopwatch, loot list, pre-finish photo upload, parallel /133 and finish button", async () => {
     const onToggle133 = vi.fn().mockResolvedValue(undefined);
+    const onUploadEvidence = vi.fn().mockResolvedValue(undefined);
     const onOpenFinish = vi.fn();
 
     render(
@@ -159,12 +160,21 @@ describe("Criminal Act live UI workflow", () => {
         onUpdateLoot={vi.fn().mockResolvedValue(undefined)}
         onDeleteLoot={vi.fn().mockResolvedValue(undefined)}
         onToggleAlert133={onToggle133}
+        onUploadEvidence={onUploadEvidence}
         onOpenFinishModal={onOpenFinish}
       />,
     );
 
     expect(screen.getByTestId("live-stopwatch").textContent).toMatch(/^\d{2}:\d{2}/);
     expect(screen.getByText("Lingotes de oro")).toBeInTheDocument();
+
+    const prePhoto = new File(["loot"], "botin-vivo.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/Cargar foto del botín antes de terminar/i), {
+      target: { files: [prePhoto] },
+    });
+    await waitFor(() =>
+      expect(onUploadEvidence).toHaveBeenCalledWith([prePhoto], "Botín obtenido"),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Activar y copiar \/133/i }));
     await waitFor(() =>

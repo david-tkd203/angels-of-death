@@ -1038,15 +1038,15 @@ textarea {
 
 .evidence-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
 }
 
 .evidence-thumb {
   position: relative;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-strong);
   background: #050404;
   aspect-ratio: 16 / 10;
 }
@@ -1056,6 +1056,183 @@ textarea {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+/* Large Live Pre-Finish Evidence Stage & Gallery */
+.evidence-stage {
+  border: 1px dashed var(--border-strong);
+  background: linear-gradient(180deg, rgba(244, 237, 226, 0.025) 0%, rgba(10, 9, 9, 0.85) 100%);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.evidence-stage.dragging {
+  border-color: var(--crimson);
+  background: rgba(200, 30, 43, 0.08);
+}
+
+.evidence-upload-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 780px) {
+  .evidence-upload-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+.evidence-slot-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.evidence-slot-btn:hover {
+  border-color: var(--crimson);
+  background: rgba(200, 30, 43, 0.08);
+}
+
+.evidence-slot-btn input[type="file"] {
+  display: none;
+}
+
+.evidence-slot-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: rgba(244, 237, 226, 0.04);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.evidence-gallery-lg {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.evidence-card-lg {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #050404;
+  aspect-ratio: 16 / 10;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.evidence-card-lg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  cursor: zoom-in;
+  transition: transform 0.22s ease;
+}
+
+.evidence-card-lg:hover img {
+  transform: scale(1.025);
+}
+
+.evidence-card-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 12px 10px;
+  background: linear-gradient(180deg, transparent 0%, rgba(5, 4, 4, 0.9) 75%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.evidence-card-bar button {
+  pointer-events: auto;
+}
+
+.evidence-card-caption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evidence-card-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.evidence-icon-btn {
+  background: rgba(7, 6, 6, 0.84);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 5px 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.evidence-icon-btn:hover {
+  background: rgba(20, 17, 17, 0.96);
+  border-color: var(--text-primary);
+}
+
+.evidence-icon-btn.danger:hover {
+  border-color: var(--crimson);
+  color: #f8b4b8;
+}
+
+/* Fullscreen Lightbox */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(3, 2, 2, 0.92);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  gap: 14px;
+  animation: aod-fade-in 0.14s ease-out;
+}
+
+.lightbox-img {
+  max-width: 92vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
 }
 
 /* Minimalist Login */

@@ -289,8 +289,33 @@ export function FinishActModal({
               </div>
             </div>
 
-            {/* RIGHT: Optional Photos, Bitacora Format, Notes */}
+            {/* RIGHT: Already-Loaded Photos + Optional Extra Photos, Bitacora Format, Notes */}
             <div className="modal-col-divider" style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+              {act.evidence_images.length > 0 && (
+                <div className="field">
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <label style={{ margin: 0 }}>
+                      <Camera size={11} color="var(--emerald)" /> Fotografías ya cargadas ({act.evidence_images.length})
+                    </label>
+                    <span className="badge badge-emerald">Listas para Discord</span>
+                  </div>
+                  <div className="evidence-grid">
+                    {act.evidence_images.map((ev) => (
+                      <a
+                        key={ev.id}
+                        href={ev.image_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="evidence-thumb"
+                        title={ev.caption || "Ver imagen completa"}
+                      >
+                        <img src={ev.image_url} alt={ev.caption || "Evidencia cargada"} />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {isSuccessful ? (
                 <>
                   <div className="grid-2" style={{ gap: 10 }}>

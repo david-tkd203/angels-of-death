@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -8,15 +8,18 @@ import {
   Clock,
   Copy,
   Flag,
+  ImagePlus,
+  Maximize2,
   Minus,
   Plus,
   Trash2,
+  Users,
   Video,
   X,
 } from "lucide-react";
 
 import { findEstablishedRobbery } from "../data/robberyRules";
-import type { CriminalAct } from "../types";
+import type { ActEvidenceImage, CriminalAct } from "../types";
 import { formatStopwatch, isGangWarCrime } from "../utils/formatters";
 
 const QUICK_LOOT = ["Lingotes de oro", "Coca leaf", "Joyas", "Bolsas de dinero"];
@@ -28,6 +31,8 @@ interface LiveOperationPanelProps {
   onUpdateLoot: (itemId: number, quantity: number) => Promise<void>;
   onDeleteLoot: (itemId: number) => Promise<void>;
   onToggleAlert133: (used: boolean, text: string) => Promise<void>;
+  onUploadEvidence?: (files: File[], caption: string) => Promise<void>;
+  onDeleteEvidence?: (imageId: number) => Promise<void>;
   onOpenFinishModal: () => void;
   onDiscardAct?: () => Promise<void>;
 }
@@ -39,6 +44,8 @@ export function LiveOperationPanel({
   onUpdateLoot,
   onDeleteLoot,
   onToggleAlert133,
+  onUploadEvidence,
+  onDeleteEvidence,
   onOpenFinishModal,
   onDiscardAct,
 }: LiveOperationPanelProps) {
@@ -51,6 +58,10 @@ export function LiveOperationPanel({
   const [lootBusy, setLootBusy] = useState(false);
   const [alert133Draft, setAlert133Draft] = useState(act.alert_133_text);
   const [alertBusy, setAlertBusy] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<ActEvidenceImage | null>(null);
 
   useEffect(() => {
     setAlert133Draft(act.alert_133_text);
@@ -63,6 +74,29 @@ export function LiveOperationPanel({
     const interval = window.setInterval(() => setElapsedSeconds(compute()), 1000);
     return () => window.clearInterval(interval);
   }, [act.started_at]);
+
+  // Allow Ctrl+V pasting of screenshots directly during an active operation
+  useEffect(() => {
+    if (!onUploadEvidence) return;
+    const handlePaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      const imageFiles: File[] = [];
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) imageFiles.push(file);
+        }
+      }
+      if (imageFiles.length > 0) {
+        event.preventDefault();
+        void handleFilesUpload(imageFiles, "Captura del procedimiento");
+      }
+    };
+    window.addEventListener("paste", handlePaste);
+    return () => window.removeEventListener("paste", handlePaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onUploadEvidence, act.id]);
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -106,11 +140,37 @@ export function LiveOperationPanel({
     }
   };
 
+  const handleFilesUpload = async (fileList: File[] | FileList | null, caption: string) => {
+    if (!onUploadEvidence || !fileList) return;
+    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/") || f.name);
+    if (files.length === 0) return;
+    setPhotoError(null);
+    setUploadingPhoto(true);
+    try {
+      await onUploadEvidence(files.slice(0, 10), caption);
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : "No se pudo subir la fotografía.",
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    if (e.dataTransfer.files?.length) {
+      void handleFilesUpload(e.dataTransfer.files, "Evidencia del procedimiento");
+    }
+  };
+
   const isGangWar = isGangWarCrime(act.crime_type);
   const robberyRule = findEstablishedRobbery(act.crime_type);
   const past10Min = elapsedSeconds >= 600;
   const past25Min = elapsedSeconds >= 1500;
   const remainingTo25Min = Math.max(0, 1500 - elapsedSeconds);
+  const photoCount = act.evidence_images?.length || 0;
 
   return (
     <div>
@@ -126,7 +186,7 @@ export function LiveOperationPanel({
       {/* Live Stopwatch Header */}
       <div className="stopwatch-hero">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
             <span className="pulse-dot crimson" />
             <span
               className="mono"
@@ -137,6 +197,12 @@ export function LiveOperationPanel({
             {act.weapon_caliber && (
               <span className="badge badge-amber">Calibre {act.weapon_caliber}</span>
             )}
+            <span className={`badge ${photoCount > 0 ? "badge-emerald" : "badge-neutral"}`}>
+              <Camera size={11} />
+              {photoCount === 0
+                ? "Sin fotos cargadas"
+                : `${photoCount} ${photoCount === 1 ? "foto lista" : "fotos listas"}`}
+            </span>
           </div>
           <h2 className="page-heading" style={{ fontSize: 30 }}>
             {act.crime_type}
@@ -287,6 +353,170 @@ export function LiveOperationPanel({
           </div>
         </div>
         <div className="code-box">{act.entorno_text}</div>
+      </div>
+
+      {/* Pre-Finish Evidence Upload Stage (load photos BEFORE pressing Delito terminado) */}
+      <div className="section-block">
+        <div
+          style={{
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "space-between",
+            gap: 12,
+            marginBottom: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <div className="section-eyebrow">Paso previo al cierre · Arrastra, elige o pega con Ctrl+V</div>
+            <h3 className="card-title" style={{ fontSize: 18 }}>
+              Evidencia Fotográfica del Procedimiento
+            </h3>
+          </div>
+          <span className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+            {photoCount} {photoCount === 1 ? "imagen cargada" : "imágenes cargadas"} · Se adjuntan automáticamente al terminar
+          </span>
+        </div>
+
+        {photoError && (
+          <div className="alert-banner alert-error" style={{ marginBottom: 12 }}>
+            {photoError}
+          </div>
+        )}
+
+        <div
+          className={`evidence-stage ${dragging ? "dragging" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+        >
+          <div className="evidence-upload-actions">
+            <label className="evidence-slot-btn">
+              <span className="evidence-slot-icon">
+                <Camera size={16} color="var(--emerald)" />
+              </span>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Foto del Botín</div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  {uploadingPhoto ? "Subiendo..." : "Cargar evidencia del botín"}
+                </div>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                aria-label="Cargar foto del botín antes de terminar"
+                disabled={uploadingPhoto}
+                onChange={(e) => {
+                  void handleFilesUpload(e.target.files, "Botín obtenido");
+                  e.target.value = "";
+                }}
+              />
+            </label>
+
+            <label className="evidence-slot-btn">
+              <span className="evidence-slot-icon">
+                <Users size={16} color="var(--amber)" />
+              </span>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Foto del Equipo</div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  {uploadingPhoto ? "Subiendo..." : "Integrantes AOD en operativo"}
+                </div>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                aria-label="Cargar foto del equipo antes de terminar"
+                disabled={uploadingPhoto}
+                onChange={(e) => {
+                  void handleFilesUpload(e.target.files, "Equipo participante");
+                  e.target.value = "";
+                }}
+              />
+            </label>
+
+            <label className="evidence-slot-btn">
+              <span className="evidence-slot-icon">
+                <ImagePlus size={16} color="var(--crimson)" />
+              </span>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>Evidencia Adicional</div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                  {uploadingPhoto ? "Subiendo..." : "Seleccionar una o varias fotos"}
+                </div>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                aria-label="Cargar evidencias adicionales antes de terminar"
+                disabled={uploadingPhoto}
+                onChange={(e) => {
+                  void handleFilesUpload(e.target.files, "Evidencia adicional");
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+
+          {photoCount > 0 ? (
+            <div className="evidence-gallery-lg">
+              {act.evidence_images.map((ev) => (
+                <div key={ev.id} className="evidence-card-lg">
+                  <img
+                    src={ev.image_url}
+                    alt={ev.caption || "Evidencia del procedimiento"}
+                    onClick={() => setLightboxImage(ev)}
+                  />
+                  <div className="evidence-card-actions">
+                    <button
+                      type="button"
+                      className="evidence-icon-btn"
+                      onClick={() => setLightboxImage(ev)}
+                      title="Ver en tamaño completo"
+                      aria-label="Ampliar fotografía"
+                    >
+                      <Maximize2 size={13} />
+                    </button>
+                    {onDeleteEvidence && (
+                      <button
+                        type="button"
+                        className="evidence-icon-btn danger"
+                        onClick={() => onDeleteEvidence(ev.id)}
+                        title="Eliminar fotografía"
+                        aria-label={`Eliminar ${ev.caption || "fotografía"}`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="evidence-card-bar">
+                    <span className="evidence-card-caption">
+                      {ev.caption || "Evidencia AOD"}
+                    </span>
+                    <span className="badge badge-emerald" style={{ fontSize: 10 }}>
+                      Lista
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p
+              style={{
+                margin: "14px 0 0",
+                fontSize: 12.5,
+                color: "var(--text-muted)",
+                textAlign: "center",
+              }}
+            >
+              Sube aquí las capturas antes de presionar <strong>Delito terminado</strong> (también podés pegar una captura directo con <span className="mono">Ctrl+V</span>).
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Clean 2-column open workspace */}
@@ -486,6 +716,37 @@ export function LiveOperationPanel({
           </div>
         )}
       </div>
+
+      {/* Fullscreen Lightbox Modal */}
+      {lightboxImage && (
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista ampliada de fotografía"
+          onClick={() => setLightboxImage(null)}
+        >
+          <img
+            src={lightboxImage.image_url}
+            alt={lightboxImage.caption || "Evidencia ampliada"}
+            className="lightbox-img"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span className="badge badge-neutral">
+              {lightboxImage.caption || "Evidencia AOD"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setLightboxImage(null)}
+            >
+              <X size={13} />
+              Cerrar vista
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

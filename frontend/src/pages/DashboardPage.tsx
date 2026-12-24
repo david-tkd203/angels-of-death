@@ -29,6 +29,7 @@ import { RetroactiveActModal } from "../components/RetroactiveActModal";
 import { StoryView } from "../components/StoryView";
 import { useAuth } from "../context/AuthContext";
 import type {
+  ActEvidenceImage,
   BitacoraStyle,
   BusinessStory,
   BusinessStoryPayload,
@@ -189,6 +190,46 @@ export function DashboardPage() {
     if (!activeAct) return;
     const updated = await operationsApi.toggleAlert133(activeAct.id, used, text);
     setActiveAct(updated);
+  };
+
+  const handleUploadLiveEvidence = async (files: File[], caption: string) => {
+    if (!activeAct || files.length === 0) return;
+    setOverlay({
+      title: "Subiendo fotografía(s)...",
+      subtitle: `Adjuntando ${files.length} imagen(es) al procedimiento en curso`,
+    });
+    try {
+      const uploaded: ActEvidenceImage[] = [];
+      for (const file of files) {
+        const ev = await operationsApi.uploadEvidence(activeAct.id, file, caption);
+        uploaded.push(ev);
+      }
+      setActiveAct((prev) =>
+        prev
+          ? { ...prev, evidence_images: [...prev.evidence_images, ...uploaded] }
+          : prev,
+      );
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleDeleteLiveEvidence = async (imageId: number) => {
+    if (!activeAct) return;
+    setOverlay({ title: "Eliminando fotografía..." });
+    try {
+      await operationsApi.deleteEvidence(activeAct.id, imageId);
+      setActiveAct((prev) =>
+        prev
+          ? {
+              ...prev,
+              evidence_images: prev.evidence_images.filter((ev) => ev.id !== imageId),
+            }
+          : prev,
+      );
+    } finally {
+      setOverlay(null);
+    }
   };
 
   const handleConfirmFinish = async (
@@ -673,6 +714,8 @@ export function DashboardPage() {
                     onUpdateLoot={handleUpdateLoot}
                     onDeleteLoot={handleDeleteLoot}
                     onToggleAlert133={handleToggleAlert133}
+                    onUploadEvidence={handleUploadLiveEvidence}
+                    onDeleteEvidence={handleDeleteLiveEvidence}
                     onOpenFinishModal={() => setShowFinishModal(true)}
                     onDiscardAct={handleDiscardActiveAct}
                   />

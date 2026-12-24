@@ -148,6 +148,22 @@ export const operationsApi = {
     }),
   deleteAct: (actId: number) =>
     request<void>(`/api/operations/acts/${actId}/`, { method: "DELETE" }),
+  updateAct: (
+    actId: number,
+    payload: Partial<{
+      crime_type: string;
+      postal_code: string;
+      weapon_caliber: string;
+      clothing_color: string;
+      rival_clothing_color: string;
+      vehicle_model: string;
+      vehicle_color: string;
+    }>,
+  ) =>
+    request<CriminalAct>(`/api/operations/acts/${actId}/`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
   addLootItem: (actId: number, name: string, quantity: number) =>
     request<LootItem>(`/api/operations/acts/${actId}/loot/`, {
       method: "POST",

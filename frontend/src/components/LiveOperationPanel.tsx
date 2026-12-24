@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Edit3,
   Flag,
   ImagePlus,
   Maximize2,
@@ -18,7 +19,13 @@ import {
   X,
 } from "lucide-react";
 
-import { findEstablishedRobbery } from "../data/robberyRules";
+import {
+  CALIBER_TIERS,
+  ESTABLISHED_ROBBERIES,
+  OTHER_ILLEGAL_ROLES,
+  findEstablishedRobbery,
+  findOtherIllegalRole,
+} from "../data/robberyRules";
 import type { ActEvidenceImage, CriminalAct } from "../types";
 import { formatStopwatch, isGangWarCrime } from "../utils/formatters";
 
@@ -33,6 +40,13 @@ interface LiveOperationPanelProps {
   onToggleAlert133: (used: boolean, text: string) => Promise<void>;
   onUploadEvidence?: (files: File[], caption: string) => Promise<void>;
   onDeleteEvidence?: (imageId: number) => Promise<void>;
+  onUpdateAct?: (
+    payload: Partial<{
+      crime_type: string;
+      postal_code: string;
+      weapon_caliber: string;
+    }>,
+  ) => Promise<void>;
   onOpenFinishModal: () => void;
   onDiscardAct?: () => Promise<void>;
 }
@@ -46,6 +60,7 @@ export function LiveOperationPanel({
   onToggleAlert133,
   onUploadEvidence,
   onDeleteEvidence,
+  onUpdateAct,
   onOpenFinishModal,
   onDiscardAct,
 }: LiveOperationPanelProps) {
@@ -62,6 +77,17 @@ export function LiveOperationPanel({
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<ActEvidenceImage | null>(null);
+  const [editingCrime, setEditingCrime] = useState(false);
+  const [crimeDraft, setCrimeDraft] = useState(act.crime_type);
+  const [cpDraft, setCpDraft] = useState(act.postal_code);
+  const [caliberDraft, setCaliberDraft] = useState(act.weapon_caliber || "Bajo");
+  const [savingCrime, setSavingCrime] = useState(false);
+
+  useEffect(() => {
+    setCrimeDraft(act.crime_type);
+    setCpDraft(act.postal_code);
+    setCaliberDraft(act.weapon_caliber || "Bajo");
+  }, [act.crime_type, act.postal_code, act.weapon_caliber]);
 
   useEffect(() => {
     setAlert133Draft(act.alert_133_text);
@@ -165,6 +191,25 @@ export function LiveOperationPanel({
     }
   };
 
+  const handleSaveLiveCrime = async () => {
+    if (!onUpdateAct || !crimeDraft.trim()) return;
+    setSavingCrime(true);
+    try {
+      await onUpdateAct({
+        crime_type: crimeDraft.trim(),
+        postal_code: cpDraft.trim(),
+        weapon_caliber: caliberDraft.trim(),
+      });
+      setEditingCrime(false);
+    } finally {
+      setSavingCrime(false);
+    }
+  };
+
+  const isKnownCrimeDraft = Boolean(
+    findEstablishedRobbery(crimeDraft) || findOtherIllegalRole(crimeDraft),
+  );
+
   const isGangWar = isGangWarCrime(act.crime_type);
   const robberyRule = findEstablishedRobbery(act.crime_type);
   const past10Min = elapsedSeconds >= 600;
@@ -204,9 +249,144 @@ export function LiveOperationPanel({
                 : `${photoCount} ${photoCount === 1 ? "foto lista" : "fotos listas"}`}
             </span>
           </div>
-          <h2 className="page-heading" style={{ fontSize: 30 }}>
-            {act.crime_type}
-          </h2>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <h2 className="page-heading" style={{ fontSize: 30 }}>
+              {act.crime_type}
+            </h2>
+            {onUpdateAct && !editingCrime && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setEditingCrime(true)}
+                title="Cambiar tipo de robo, CP o calibre en vivo y actualizar el /133"
+              >
+                <Edit3 size={12} />
+                Cambiar tipo de robo
+              </button>
+            )}
+          </div>
+
+          {editingCrime && onUpdateAct && (
+            <div
+              style={{
+                marginTop: 12,
+                padding: "12px 14px",
+                background: "var(--bg-surface)",
+                border: "1px solid var(--border-strong)",
+                borderLeft: "2px solid var(--crimson)",
+                borderRadius: "var(--radius-sm)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+                maxWidth: 640,
+              }}
+            >
+              <div className="grid-3" style={{ gap: 10 }}>
+                <div className="field">
+                  <label htmlFor="live-crime-select">Nuevo tipo de robo</label>
+                  <select
+                    id="live-crime-select"
+                    className="select"
+                    value={isKnownCrimeDraft ? crimeDraft : "__custom__"}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "__custom__") {
+                        setCrimeDraft("");
+                      } else {
+                        setCrimeDraft(val);
+                        const est = findEstablishedRobbery(val);
+                        if (est) setCaliberDraft(est.defaultCaliber);
+                      }
+                    }}
+                  >
+                    <optgroup label="Robos Establecidos">
+                      {ESTABLISHED_ROBBERIES.map((r) => (
+                        <option key={r.name} value={r.name}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Otros Delitos y Roles">
+                      {OTHER_ILLEGAL_ROLES.map((r) => (
+                        <option key={r.name} value={r.name}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <option value="__custom__">Otro (personalizado)...</option>
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="live-cp-edit">CP</label>
+                  <input
+                    id="live-cp-edit"
+                    className="input mono"
+                    value={cpDraft}
+                    onChange={(e) => setCpDraft(e.target.value)}
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="live-caliber-edit">Calibre</label>
+                  <select
+                    id="live-caliber-edit"
+                    className="select"
+                    value={
+                      CALIBER_TIERS.some((t) => t.value === caliberDraft)
+                        ? caliberDraft
+                        : "Bajo"
+                    }
+                    onChange={(e) => setCaliberDraft(e.target.value)}
+                  >
+                    {CALIBER_TIERS.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        Calibre {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {!isKnownCrimeDraft && (
+                <div className="field">
+                  <label htmlFor="live-crime-custom">Nombre personalizado</label>
+                  <input
+                    id="live-crime-custom"
+                    className="input"
+                    value={crimeDraft}
+                    onChange={(e) => setCrimeDraft(e.target.value)}
+                    placeholder="Ej. Robo a Casa"
+                  />
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setCrimeDraft(act.crime_type);
+                    setCpDraft(act.postal_code);
+                    setCaliberDraft(act.weapon_caliber || "Bajo");
+                    setEditingCrime(false);
+                  }}
+                  disabled={savingCrime}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleSaveLiveCrime}
+                  disabled={savingCrime || !crimeDraft.trim()}
+                >
+                  <Check size={13} />
+                  {savingCrime ? "Actualizando..." : "Aplicar y actualizar /133"}
+                </button>
+              </div>
+            </div>
+          )}
           <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
             {act.participant_nicknames.join(", ")}
             {isGangWar

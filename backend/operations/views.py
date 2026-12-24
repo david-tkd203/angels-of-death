@@ -37,6 +37,7 @@ from .serializers import (
     LootItemSerializer,
     RetroactiveCriminalActSerializer,
     StartCriminalActSerializer,
+    UpdateCriminalActSerializer,
 )
 
 
@@ -104,6 +105,38 @@ class CriminalActDetailView(APIView):
         act = get_object_or_404(
             CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
             pk=pk,
+        )
+        return Response(CriminalActSerializer(act, context={"request": request}).data)
+
+    def patch(self, request, pk: int):
+        act = get_object_or_404(
+            CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
+            pk=pk,
+        )
+        previous_crime = act.crime_type
+        serializer = UpdateCriminalActSerializer(act, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        act = serializer.save()
+        act.entorno_text = format_entorno(act)
+        act.alert_133_text = format_alert_133(act)
+        update_fields = ["entorno_text", "alert_133_text"]
+        if act.status == CriminalAct.Status.COMPLETED:
+            act.bitacora_text = format_formal_bitacora(act)
+            update_fields.append("bitacora_text")
+        act.save(update_fields=update_fields)
+
+        record_audit(
+            action="ACT_UPDATED",
+            summary=f"Cambio en vivo de procedimiento #{act.pk}: '{previous_crime}' → '{act.crime_type}' (CP {act.postal_code}).",
+            request=request,
+            target_type="criminal_act",
+            target_id=act.pk,
+            metadata={
+                "previous_crime_type": previous_crime,
+                "crime_type": act.crime_type,
+                "postal_code": act.postal_code,
+                "weapon_caliber": act.weapon_caliber,
+            },
         )
         return Response(CriminalActSerializer(act, context={"request": request}).data)
 

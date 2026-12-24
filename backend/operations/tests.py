@@ -84,6 +84,32 @@ class CriminalActWorkflowTests(TestCase):
         self.assertIn("fuerzas de orden público para frenar a los delincuentes", entorno)
         self.assertEqual(response.data["alert_133_text"], "")
 
+    def test_live_patch_crime_type_regenerates_entorno_and_preserves_timer(self):
+        act = CriminalAct.objects.create(
+            created_by=self.user,
+            crime_type="Tiendas (24/7)",
+            participant_count=2,
+            participant_nicknames=["Azazel", "Penumbra"],
+            clothing_color="Negro y rojo",
+            vehicle_model="Kamacho",
+            vehicle_color="Negro",
+            postal_code="9046",
+            weapon_caliber="Bajo",
+        )
+        original_started_at = act.started_at
+        res = self.client.patch(
+            reverse("act-detail", args=[act.id]),
+            {"crime_type": "Robo a Casa"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.data["crime_type"], "Robo a Casa")
+        self.assertIn("Robo a Casa", res.data["entorno_text"])
+        self.assertIn("/133", res.data["entorno_text"])
+        self.assertNotIn("24/7", res.data["entorno_text"])
+        act.refresh_from_db()
+        self.assertEqual(act.started_at, original_started_at)
+
     def test_start_criminal_act_rejects_empty_participant_nicknames(self):
         payload = {
             "crime_type": "24/7",

@@ -192,6 +192,34 @@ export function DashboardPage() {
     setActiveAct(updated);
   };
 
+  const handleUpdateActiveAct = async (
+    payload: Partial<{
+      crime_type: string;
+      postal_code: string;
+      weapon_caliber: string;
+    }>,
+  ) => {
+    if (!activeAct) return;
+    setOverlay({
+      title: "Actualizando procedimiento en vivo...",
+      subtitle: "Regenerando entorno /133 y normativa",
+    });
+    try {
+      const updated = await operationsApi.updateAct(activeAct.id, payload);
+      setActiveAct(updated);
+      try {
+        if (navigator.clipboard?.writeText && updated.entorno_text) {
+          await navigator.clipboard.writeText(updated.entorno_text);
+          setAutoCopiedEntorno(true);
+        }
+      } catch {
+        // Clipboard unavailable
+      }
+    } finally {
+      setOverlay(null);
+    }
+  };
+
   const handleUploadLiveEvidence = async (files: File[], caption: string) => {
     if (!activeAct || files.length === 0) return;
     setOverlay({
@@ -716,6 +744,7 @@ export function DashboardPage() {
                     onToggleAlert133={handleToggleAlert133}
                     onUploadEvidence={handleUploadLiveEvidence}
                     onDeleteEvidence={handleDeleteLiveEvidence}
+                    onUpdateAct={handleUpdateActiveAct}
                     onOpenFinishModal={() => setShowFinishModal(true)}
                     onDiscardAct={handleDiscardActiveAct}
                   />

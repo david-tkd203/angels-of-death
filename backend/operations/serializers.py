@@ -255,6 +255,26 @@ class StartCriminalActSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class UpdateCriminalActSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CriminalAct
+        fields = [
+            "crime_type",
+            "postal_code",
+            "weapon_caliber",
+            "clothing_color",
+            "rival_clothing_color",
+            "vehicle_model",
+            "vehicle_color",
+        ]
+
+    def validate_crime_type(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Debe especificar el tipo de delito.")
+        return cleaned
+
+
 class FinishCriminalActSerializer(serializers.Serializer):
     is_successful = serializers.BooleanField()
     outcome_reason = serializers.ChoiceField(choices=CriminalAct.OutcomeReason.choices)

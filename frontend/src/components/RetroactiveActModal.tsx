@@ -67,7 +67,7 @@ export function RetroactiveActModal({
   const [crimeType, setCrimeType] = useState("Tiendas (24/7)");
   const [customMode, setCustomMode] = useState(false);
   const [weaponCaliber, setWeaponCaliber] = useState<CaliberTier>("Bajo");
-  const [clothingColor, setClothingColor] = useState("Negro y rojo (oficial AOD)");
+  const [clothingColor, setClothingColor] = useState("Negro y rojo");
   const [rivalClothingColor, setRivalClothingColor] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [vehicleColor, setVehicleColor] = useState("");
@@ -142,7 +142,7 @@ export function RetroactiveActModal({
     if (isGangWarCrime(name)) {
       setClothingColor("Rojo");
     } else if (clothingColor === "Rojo") {
-      setClothingColor("Negro y rojo (oficial AOD)");
+      setClothingColor("Negro y rojo");
     }
     const est = findEstablishedRobbery(name);
     if (est) {

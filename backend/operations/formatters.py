@@ -1,3 +1,5 @@
+import re
+
 from django.utils import timezone
 
 from .models import BusinessStory, CriminalAct
@@ -82,18 +84,34 @@ def is_gang_war_crime(crime_type: str | None) -> bool:
     return "guerra de bandas" in (crime_type or "").lower()
 
 
+_AOD_133_STRIP_PATTERNS = [
+    re.compile(r"\(\s*(?:vestimenta\s+)?(?:oficial\s+)?(?:de\s+)?(?:angels\s+of\s+death|aod|mc|od)\b[^)]*\)", re.IGNORECASE),
+    re.compile(r"\b(?:oficial\s+(?:de\s+)?)?(?:angels\s+of\s+death(?:\s+mc)?|aod(?:\s+mc)?)\b", re.IGNORECASE),
+    re.compile(r"\(\s*\)"),
+]
+
+
+def _sanitize_133_clothing(clothing_color: str, fallback: str = "negro y rojo") -> str:
+    """Strips any organization/AOD reference from /133 entornos so police cannot tie calls IC to AOD."""
+    cleaned = (clothing_color or "").strip()
+    for pattern in _AOD_133_STRIP_PATTERNS:
+        cleaned = pattern.sub("", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,.-—–|/")
+    return cleaned or fallback
+
+
 def _format_clothing_clause(clothing_color: str) -> str:
-    clean = clothing_color.strip()
+    clean = _sanitize_133_clothing(clothing_color)
     lower = clean.lower()
     if lower.startswith(("vestimenta", "ropa")):
         return f"con {clean}"
-    return f"con vestimenta {clean}"
+    return f"con vestimenta de color {clean}"
 
 
 def format_entorno(act: CriminalAct) -> str:
     if is_gang_war_crime(act.crime_type):
-        our_color = (act.clothing_color or "Rojo").strip()
-        rival_color = (act.rival_clothing_color or "sin especificar").strip()
+        our_color = _sanitize_133_clothing(act.clothing_color, fallback="Rojo")
+        rival_color = _sanitize_133_clothing(act.rival_clothing_color, fallback="sin especificar")
         return (
             f"/133 Guerra de Bandas en el CP {act.postal_code}. "
             f"Se reporta un enfrentamiento entre sujetos con vestimenta de color {our_color} "

@@ -30,6 +30,17 @@ export function isGangWarCrime(crimeType: string | null | undefined): boolean {
   return (crimeType || "").toLowerCase().includes("guerra de bandas");
 }
 
+export function sanitize133Clothing(raw: string | null | undefined, fallback: string): string {
+  let cleaned = (raw || "").trim();
+  cleaned = cleaned
+    .replace(/\(\s*(?:vestimenta\s+)?(?:oficial\s+)?(?:de\s+)?(?:angels\s+of\s+death|aod|mc|od)\b[^)]*\)/gi, "")
+    .replace(/\b(?:oficial\s+(?:de\s+)?)?(?:angels\s+of\s+death(?:\s+mc)?|aod(?:\s+mc)?)\b/gi, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s,.\-—–|/]+|[\s,.\-—–|/]+$/g, "");
+  return cleaned || fallback;
+}
+
 export function buildEntornoPreview(params: {
   crimeType: string;
   participantCount: number;
@@ -42,17 +53,17 @@ export function buildEntornoPreview(params: {
 }): string {
   const cp = params.postalCode.trim() || "[CP]";
   if (isGangWarCrime(params.crimeType)) {
-    const ourColor = params.clothingColor.trim() || "Rojo";
-    const rivalColor = params.rivalClothingColor?.trim() || "[Color otra banda]";
+    const ourColor = sanitize133Clothing(params.clothingColor, "Rojo");
+    const rivalColor = sanitize133Clothing(params.rivalClothingColor, "[Color otra banda]");
     return `/133 Guerra de Bandas en el CP ${cp}. Se reporta un enfrentamiento entre sujetos con vestimenta de color ${ourColor} y sujetos con vestimenta de color ${rivalColor}. Se requiere la ayuda de las fuerzas de orden público para frenar a los delincuentes.`;
   }
 
   const sujetos = params.participantCount === 1 ? "sujeto" : "sujetos";
   const crime = params.crimeType.trim() || "[Tipo de delito]";
-  const clothingRaw = params.clothingColor.trim() || "[Color de vestimenta]";
-  const clothingClause = /^(vestimenta|ropa)\b/i.test(clothingRaw)
-    ? `con ${clothingRaw}`
-    : `con vestimenta ${clothingRaw}`;
+  const clothingClean = sanitize133Clothing(params.clothingColor, "[Color de vestimenta]");
+  const clothingClause = /^(vestimenta|ropa)\b/i.test(clothingClean)
+    ? `con ${clothingClean}`
+    : `con vestimenta de color ${clothingClean}`;
   const vehicle = params.vehicleModel.trim() || "[Modelo del vehículo]";
   const vehicleColor = params.vehicleColor.trim() || "[Color del vehículo]";
   const caliber = params.weaponCaliber?.trim()

@@ -42,7 +42,7 @@ class CriminalActWorkflowTests(TestCase):
             "crime_type": "Banco Estado (Fleeca)",
             "participant_count": 2,
             "participant_nicknames": ["Azazel", "Penumbra"],
-            "clothing_color": "Negro y rojo",
+            "clothing_color": "Negro y rojo (oficial AOD)",
             "vehicle_model": "Kamacho",
             "vehicle_color": "Negro mate",
             "postal_code": "7050",
@@ -54,11 +54,15 @@ class CriminalActWorkflowTests(TestCase):
         self.assertTrue(response.data["started_at"])
         self.assertIn("/133", response.data["entorno_text"])
         self.assertNotIn("/entorno", response.data["entorno_text"])
+        self.assertNotIn("AOD", response.data["entorno_text"])
+        self.assertNotIn("Angels of Death", response.data["entorno_text"])
+        self.assertIn("Negro y rojo", response.data["entorno_text"])
         self.assertIn("Banco Estado (Fleeca)", response.data["entorno_text"])
         self.assertIn("Medio (con bolso)", response.data["entorno_text"])
         self.assertIn("7050", response.data["entorno_text"])
         self.assertIn("Kamacho", response.data["entorno_text"])
         self.assertIn("/133", response.data["alert_133_text"])
+        self.assertNotIn("AOD", response.data["alert_133_text"])
         self.assertIn("Medio (con bolso)", response.data["alert_133_text"])
         self.assertFalse(response.data["alert_133_used"])
 

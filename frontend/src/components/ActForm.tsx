@@ -52,7 +52,7 @@ export function ActForm({
     defaultNickname ? [defaultNickname] : [],
   );
   const [nicknameInput, setNicknameInput] = useState("");
-  const [clothingColor, setClothingColor] = useState("Negro y rojo (oficial AOD)");
+  const [clothingColor, setClothingColor] = useState("Negro y rojo");
   const [rivalClothingColor, setRivalClothingColor] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [vehicleColor, setVehicleColor] = useState("");
@@ -69,7 +69,7 @@ export function ActForm({
     if (isGangWarCrime(name)) {
       setClothingColor("Rojo");
     } else if (clothingColor === "Rojo") {
-      setClothingColor("Negro y rojo (oficial AOD)");
+      setClothingColor("Negro y rojo");
     }
     const est = findEstablishedRobbery(name);
     if (est) {

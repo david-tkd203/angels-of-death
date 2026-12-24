@@ -63,17 +63,20 @@ describe("formatters", () => {
     expect(formatCurrency(1994934)).toContain("1.994.934");
   });
 
-  it("builds a formal /133 entorno preview", () => {
+  it("builds a formal /133 entorno preview without leaking any AOD reference", () => {
     const text = buildEntornoPreview({
       crimeType: "24/7",
       participantCount: 3,
-      clothingColor: "Negro",
+      clothingColor: "Negro y rojo (oficial AOD)",
       vehicleModel: "Kamacho",
       vehicleColor: "Rojo",
       postalCode: "3012",
     });
     expect(text).toContain("/133");
     expect(text).not.toContain("/entorno");
+    expect(text).not.toContain("AOD");
+    expect(text).not.toContain("Angels of Death");
+    expect(text).toContain("Negro y rojo");
     expect(text).toContain("24/7");
     expect(text).toContain("CP 3012");
     expect(text).toContain("Kamacho");

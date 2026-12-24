@@ -117,10 +117,23 @@ export function BitacoraPreview({
 
         {act.discord_published && (
           <div className="alert-banner alert-success" style={{ marginBottom: 14 }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <CheckCircle2 size={16} />
-              Bitácora publicada correctamente en Discord
-              {act.discord_message_id ? ` (ID mensaje: ${act.discord_message_id})` : ""}.
+              Bitácora publicada en Discord
+              {act.discord_message_id ? ` (ID: ${act.discord_message_id})` : ""}
+              {act.aod_internal_published
+                ? ` · También enviada a AOD Interno (canal ${act.aod_internal_channel_id})`
+                : ""}
+              .
+            </span>
+          </div>
+        )}
+
+        {act.aod_internal_last_error && !act.aod_internal_published && (
+          <div className="alert-banner alert-error" style={{ marginBottom: 14 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <AlertTriangle size={16} />
+              Aviso canal interno AOD ({act.aod_internal_channel_id}): {act.aod_internal_last_error}
             </span>
           </div>
         )}

@@ -143,6 +143,12 @@ class CriminalAct(models.Model):
     discord_message_id = models.CharField(max_length=64, blank=True)
     discord_last_error = models.TextField(blank=True)
 
+    # Secondary internal Angels of Death Discord channel routing
+    aod_internal_published = models.BooleanField(default=False)
+    aod_internal_channel_id = models.CharField(max_length=32, blank=True, default="")
+    aod_internal_message_id = models.CharField(max_length=64, blank=True, default="")
+    aod_internal_last_error = models.TextField(blank=True, default="")
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

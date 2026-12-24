@@ -18,6 +18,7 @@ import {
   caliberRank,
   findEstablishedRobbery,
   findOtherIllegalRole,
+  resolveInternalAodChannel,
   type CaliberTier,
 } from "../data/robberyRules";
 import type { DiscordChannelConfig, MemberSummary, StartActPayload } from "../types";
@@ -93,6 +94,7 @@ export function ActForm({
 
   const establishedRule = findEstablishedRobbery(crimeType);
   const otherRule = findOtherIllegalRole(crimeType);
+  const internalChannel = resolveInternalAodChannel(crimeType);
 
   const effectiveCount = Math.max(participantCount, nicknames.length);
   const countWarning =
@@ -707,6 +709,28 @@ export function ActForm({
                   : "Canal 1509715831066722544"}
               </strong>
             </div>
+
+            {internalChannel && (
+              <div
+                className="mono"
+                style={{
+                  fontSize: 11,
+                  color: "var(--text-muted)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <Send size={11} color="var(--amber)" />
+                  AOD Interno:
+                </span>
+                <strong style={{ color: "var(--amber)" }}>
+                  {internalChannel.label} · {internalChannel.channelId}
+                </strong>
+              </div>
+            )}
           </div>
         </aside>
       </div>

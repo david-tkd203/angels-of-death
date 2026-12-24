@@ -234,6 +234,71 @@ export const ESTABLISHED_ROBBERIES: EstablishedRobberyRule[] = [
 
 export const OTHER_ILLEGAL_ROLES: OtherIllegalRoleRule[] = [
   {
+    name: "Desguace",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Registro interno AOD en canal Desguace (1572216669231775775).",
+    maxCaliber: "Bajo (Ciudad) / Alto (Norte)",
+    defaultCaliber: "Bajo",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "ZR",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Procedimiento en Zona Roja; registro automático en canal ZR AOD.",
+    maxCaliber: "Según normativa de zona + bolso si medio/alto",
+    defaultCaliber: "Medio",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "Licorería",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Robo a Licorería; registro automático en canal Licorería AOD.",
+    maxCaliber: "Bajo (pistolas)",
+    defaultCaliber: "Bajo",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "Ammu-Nation",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Robo a Ammu-Nation; registro automático en canal Ammu-Nation AOD.",
+    maxCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "Yate",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Procedimiento a Yate; registro automático en canal Yate AOD.",
+    maxCaliber: "Medio / Alto (con bolso)",
+    defaultCaliber: "Medio",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "Pollería",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Procedimiento a Pollería; registro automático en canal Pollería AOD.",
+    maxCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "Lifeinvader",
+    sectionRef: "Bitácora AOD",
+    keyRequirements: "Procedimiento a Lifeinvader; registro automático en canal Lifeinvader AOD.",
+    maxCaliber: "Medio (con bolso)",
+    defaultCaliber: "Medio",
+    clothingHelmet: "Ropa OD obligatoria.",
+  },
+  {
+    name: "Secuestro PD",
+    sectionRef: "#sec-25",
+    keyRequirements:
+      "Mín. 8 policías activos. Propósito IC válido + aviso previo mín. 5 s + entorno. Registro automático en canal Secuestro PD AOD.",
+    maxCaliber: "Bajo (Ciudad) / Alto (Norte)",
+    defaultCaliber: "Medio",
+    clothingHelmet: "Ropa OD obligatoria. Casco solo en Norte.",
+  },
+  {
     name: "Extracción de droga",
     sectionRef: "Rol ilegal",
     keyRequirements: "Mantener entorno y constancia de cantidad retirada en bitácora.",
@@ -336,6 +401,53 @@ export function findEstablishedRobbery(crimeType: string): EstablishedRobberyRul
         (normalized.includes("fleeca") && r.name === "Banco Estado (Fleeca)"),
     ) || null
   );
+}
+
+export interface InternalAodChannelRule {
+  label: string;
+  channelId: string;
+  keywords: string[];
+}
+
+export const AOD_INTERNAL_CHANNELS: InternalAodChannelRule[] = [
+  { label: "Desguace", channelId: "1572216669231775775", keywords: ["desguace"] },
+  { label: "ZR", channelId: "1572216669231775776", keywords: ["zr", "zona roja"] },
+  { label: "Badulaque (24/7)", channelId: "1572216669231775777", keywords: ["badulaque", "24/7", "tienda"] },
+  { label: "Licorería", channelId: "1572216669231775778", keywords: ["licoreria"] },
+  { label: "Ammu-Nation", channelId: "1572216669231775779", keywords: ["ammu", "tienda de armas"] },
+  { label: "Fleeca", channelId: "1572216669231775780", keywords: ["fleeca", "banco estado"] },
+  { label: "Joyería", channelId: "1572216669231775781", keywords: ["joyeria"] },
+  { label: "Yate", channelId: "1572216669231775782", keywords: ["yate"] },
+  { label: "Pollería", channelId: "1572216669231775783", keywords: ["polleria"] },
+  { label: "Lifeinvader", channelId: "1572216669231775784", keywords: ["lifeinvader", "life invader"] },
+  { label: "Banco Paleto", channelId: "1572216669382774815", keywords: ["paleto"] },
+  { label: "Banco Central", channelId: "1572216669382774816", keywords: ["banco central"] },
+  { label: "Secuestro PD", channelId: "1572216669382774817", keywords: ["secuestro pd", "secuestro policia", "secuestro"] },
+];
+
+function normalizeText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+export function resolveInternalAodChannel(
+  crimeType: string,
+): InternalAodChannelRule | null {
+  const norm = normalizeText(crimeType);
+  if (!norm) return null;
+  for (const ch of AOD_INTERNAL_CHANNELS) {
+    for (const kw of ch.keywords) {
+      if (kw === "zr") {
+        if (norm === "zr" || /\bzr\b/.test(norm)) return ch;
+      } else if (norm.includes(kw)) {
+        return ch;
+      }
+    }
+  }
+  return null;
 }
 
 export function findOtherIllegalRole(crimeType: string): OtherIllegalRoleRule | null {

@@ -2,6 +2,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from contextlib import ExitStack
 from dataclasses import dataclass
 
@@ -19,6 +20,43 @@ WEBHOOK_URL_PATTERN = re.compile(
     r"^https://(?:ptb\.|canary\.)?(?:discord\.com|discordapp\.com)/api/webhooks/\d+/[A-Za-z0-9._-]+(?:\?.*)?$"
 )
 SNOWFLAKE_PATTERN = re.compile(r"^\d{15,22}$")
+
+# Internal Angels of Death (Guild 1572216667205804065) per-crime Bitácora channels
+AOD_INTERNAL_CRIME_CHANNELS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("Desguace", "1572216669231775775", ("desguace",)),
+    ("ZR", "1572216669231775776", ("zr", "zona roja")),
+    ("Badulaque (24/7)", "1572216669231775777", ("badulaque", "24/7", "tienda")),
+    ("Licorería", "1572216669231775778", ("licoreria",)),
+    ("Ammu-Nation", "1572216669231775779", ("ammu", "tienda de armas")),
+    ("Fleeca", "1572216669231775780", ("fleeca", "banco estado")),
+    ("Joyería", "1572216669231775781", ("joyeria",)),
+    ("Yate", "1572216669231775782", ("yate",)),
+    ("Pollería", "1572216669231775783", ("polleria",)),
+    ("Lifeinvader", "1572216669231775784", ("lifeinvader", "life invader")),
+    ("Banco Paleto", "1572216669382774815", ("paleto",)),
+    ("Banco Central", "1572216669382774816", ("banco central",)),
+    ("Secuestro PD", "1572216669382774817", ("secuestro pd", "secuestro policia", "secuestro")),
+)
+
+
+def _normalize_crime_key(value: str | None) -> str:
+    text = unicodedata.normalize("NFKD", (value or "").strip().lower())
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
+
+
+def resolve_aod_internal_channel(crime_type: str | None) -> tuple[str, str] | None:
+    """Maps a crime_type to its dedicated internal Angels of Death Discord (label, channel_id)."""
+    norm = _normalize_crime_key(crime_type)
+    if not norm:
+        return None
+    for label, channel_id, keywords in AOD_INTERNAL_CRIME_CHANNELS:
+        for kw in keywords:
+            if kw == "zr":
+                if norm == "zr" or re.search(r"\bzr\b", norm):
+                    return label, channel_id
+            elif kw in norm:
+                return label, channel_id
+    return None
 
 
 class DiscordPublishError(Exception):
@@ -290,6 +328,41 @@ class DiscordPublisher:
             act.discord_message_id = message_id
             act.discord_last_error = ""
             act.discord_publishing = False
+
+            # Mirror bitácora automatically to the dedicated internal AOD Discord channel (if matched)
+            primary_channel_id = (
+                channel_config.channel_id
+                if (channel_config and channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT)
+                else (settings.DISCORD_AOD_BITACORA_CHANNEL_ID if not settings.DISCORD_AOD_WEBHOOK_URL else "")
+            )
+            internal_target = resolve_aod_internal_channel(act.crime_type)
+            if (
+                internal_target is not None
+                and normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+                and (force_resend or not act.aod_internal_published)
+            ):
+                internal_label, internal_channel_id = internal_target
+                if internal_channel_id != primary_channel_id:
+                    internal_nonce = (
+                        f"aod-int-{act.pk}-{int(time.time() // 30)}"
+                        if force_resend
+                        else f"aod-int-{act.pk}"
+                    )
+                    act.aod_internal_channel_id = internal_channel_id
+                    try:
+                        int_msg_id = _send_bot_message(
+                            internal_channel_id,
+                            act.bitacora_text,
+                            image_paths,
+                            nonce=internal_nonce,
+                            thread_title=f"Bitácora AOD — {internal_label}",
+                        )
+                        act.aod_internal_published = True
+                        act.aod_internal_message_id = int_msg_id
+                        act.aod_internal_last_error = ""
+                    except DiscordPublishError as int_exc:
+                        act.aod_internal_last_error = str(int_exc)
+
             act.save(
                 update_fields=[
                     "bitacora_text",
@@ -299,6 +372,10 @@ class DiscordPublisher:
                     "discord_message_id",
                     "discord_last_error",
                     "discord_publishing",
+                    "aod_internal_published",
+                    "aod_internal_channel_id",
+                    "aod_internal_message_id",
+                    "aod_internal_last_error",
                 ]
             )
             return DiscordPublishResult(

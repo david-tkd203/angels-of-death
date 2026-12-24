@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Send, Trash2, Users } from "lucide-react";
 
+import { AOD_INTERNAL_CHANNELS } from "../data/robberyRules";
 import { authApi } from "../api/client";
 import type {
   DeliveryMode,
@@ -461,6 +462,36 @@ export function DiscordConfigView({
           Solo los administradores de Angels of Death MC pueden modificar canales de Discord.
         </div>
       )}
+
+      {/* Automatic internal AOD per-crime channel routing table */}
+      <div className="section-block">
+        <div className="section-eyebrow">Espejo automático · Servidor interno AOD (1572216667205804065)</div>
+        <h3 className="card-title" style={{ fontSize: 16, marginBottom: 6 }}>
+          Bitácoras separadas por delito ({AOD_INTERNAL_CHANNELS.length} canales)
+        </h3>
+        <p className="card-subtitle" style={{ marginBottom: 14 }}>
+          Cada bitácora publicada se envía automáticamente tanto a La Nación RP OD como a su canal
+          correspondiente dentro del Discord interno de Angels of Death.
+        </p>
+        <div className="table-wrap">
+          <table className="rules-table">
+            <thead>
+              <tr>
+                <th>Tipo de procedimiento</th>
+                <th>Canal Discord interno AOD</th>
+              </tr>
+            </thead>
+            <tbody>
+              {AOD_INTERNAL_CHANNELS.map((ch) => (
+                <tr key={ch.channelId}>
+                  <td style={{ color: "var(--text-primary)", fontWeight: 600 }}>{ch.label}</td>
+                  <td className="mono">{ch.channelId}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

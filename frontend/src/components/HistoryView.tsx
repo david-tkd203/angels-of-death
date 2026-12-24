@@ -259,8 +259,13 @@ export function HistoryView({
                         {formatCurrency(act.dirty_money_total)}
                       </span>
                       <span className={`badge ${act.discord_published ? "badge-emerald" : "badge-amber"}`}>
-                        {act.discord_published ? "Discord" : "Pendiente"}
+                        {act.discord_published ? "Nación RP" : "Pendiente"}
                       </span>
+                      {act.aod_internal_published && (
+                        <span className="badge badge-emerald" title={`Enviada a canal interno AOD ${act.aod_internal_channel_id}`}>
+                          AOD Interno
+                        </span>
+                      )}
                       {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </div>
                   </button>
@@ -277,6 +282,13 @@ export function HistoryView({
                       {act.discord_last_error && !act.discord_published && (
                         <div className="alert-banner alert-error">
                           <span>Error Discord: {act.discord_last_error}</span>
+                        </div>
+                      )}
+                      {act.aod_internal_last_error && !act.aod_internal_published && (
+                        <div className="alert-banner alert-error">
+                          <span>
+                            Error AOD Interno ({act.aod_internal_channel_id}): {act.aod_internal_last_error}
+                          </span>
                         </div>
                       )}
 

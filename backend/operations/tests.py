@@ -318,7 +318,12 @@ class CriminalActWorkflowTests(TestCase):
         self.assertEqual(res.data["dirty_money_total"], 2990900)
         self.assertEqual(res.data["vehicle_model"], "Suburban semiblindada")
         self.assertIn("Suburban semiblindada", res.data["bitacora_text"])
-        self.assertIn("1509715831066722544", mock_post.call_args.args[0])
+        # Publishes to BOTH La Nación RP Bitácora (1509715831066722544) AND internal AOD Badulaque (1572216669231775777)
+        self.assertTrue(res.data["aod_internal_published"])
+        self.assertEqual(res.data["aod_internal_channel_id"], "1572216669231775777")
+        called_urls = [c.args[0] for c in mock_post.call_args_list]
+        self.assertTrue(any("1509715831066722544" in u for u in called_urls))
+        self.assertTrue(any("1572216669231775777" in u for u in called_urls))
 
     def test_retroactive_act_creation_skips_entorno_and_generates_clean_bitacora(self):
         payload = {
@@ -582,7 +587,35 @@ class DiscordPublishingAndConfigTests(TestCase):
         self.assertEqual(res1.status_code, 200)
         self.assertEqual(res2.status_code, 200)
         self.assertEqual(res3.status_code, 200)
-        self.assertEqual(mock_post.call_count, 1)
+        # 1 message to La Nación RP Bitácora + 1 mirrored message to AOD Internal Badulaque (no duplicates on res2/res3)
+        self.assertEqual(mock_post.call_count, 2)
+        called_urls = [c.args[0] for c in mock_post.call_args_list]
+        self.assertTrue(any("1509715831066722544" in u for u in called_urls))
+        self.assertTrue(any("1572216669231775777" in u for u in called_urls))
+
+    def test_resolve_all_13_internal_aod_crime_channels(self):
+        from .discord_publisher import resolve_aod_internal_channel
+
+        expected = {
+            "Desguace": "1572216669231775775",
+            "ZR": "1572216669231775776",
+            "Tiendas (24/7)": "1572216669231775777",
+            "Badulaque (24/7)": "1572216669231775777",
+            "Licorería": "1572216669231775778",
+            "Ammu-Nation": "1572216669231775779",
+            "Banco Estado (Fleeca)": "1572216669231775780",
+            "Joyería": "1572216669231775781",
+            "Yate": "1572216669231775782",
+            "Pollería": "1572216669231775783",
+            "Lifeinvader": "1572216669231775784",
+            "Banco Paleto": "1572216669382774815",
+            "Banco Central": "1572216669382774816",
+            "Secuestro PD": "1572216669382774817",
+        }
+        for crime_name, channel_id in expected.items():
+            resolved = resolve_aod_internal_channel(crime_name)
+            self.assertIsNotNone(resolved, f"Missing internal channel for {crime_name}")
+            self.assertEqual(resolved[1], channel_id, f"Wrong channel for {crime_name}")
 
     @patch("operations.discord_publisher.requests.post")
     @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")

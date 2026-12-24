@@ -118,6 +118,10 @@ export interface CriminalAct {
   discord_channel_config: number | null;
   discord_message_id: string;
   discord_last_error: string;
+  aod_internal_published?: boolean;
+  aod_internal_channel_id?: string;
+  aod_internal_message_id?: string;
+  aod_internal_last_error?: string;
   loot_items: LootItem[];
   evidence_images: ActEvidenceImage[];
   created_at: string;

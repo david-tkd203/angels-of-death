@@ -19,6 +19,7 @@ import {
   OTHER_ILLEGAL_ROLES,
   findEstablishedRobbery,
   findOtherIllegalRole,
+  resolveInternalAodChannel,
   type CaliberTier,
 } from "../data/robberyRules";
 import type {
@@ -894,7 +895,11 @@ export function RetroactiveActModal({
             <span>
               Publicar también en la bitácora de Discord{" "}
               <span className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
-                ({defaultChannel?.channel_id || "1509715831066722544"})
+                ({defaultChannel?.channel_id || "1509715831066722544"}
+                {(() => {
+                  const internal = resolveInternalAodChannel(crimeType);
+                  return internal ? ` + AOD ${internal.label}` : "";
+                })()})
               </span>
             </span>
           </label>

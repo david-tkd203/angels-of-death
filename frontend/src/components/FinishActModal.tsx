@@ -12,6 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { resolveInternalAodChannel } from "../data/robberyRules";
 import type {
   BitacoraStyle,
   CriminalAct,
@@ -506,7 +507,11 @@ export function FinishActModal({
             <span>
               Publicar bitácora automáticamente en Discord{" "}
               <span className="mono" style={{ fontSize: 11, color: "var(--amber)" }}>
-                ({defaultChannel?.channel_id || "1509715831066722544"})
+                ({defaultChannel?.channel_id || "1509715831066722544"}
+                {(() => {
+                  const internal = resolveInternalAodChannel(act.crime_type);
+                  return internal ? ` + AOD ${internal.label}` : "";
+                })()})
               </span>
             </span>
           </label>

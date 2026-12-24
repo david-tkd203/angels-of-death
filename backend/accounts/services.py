@@ -313,6 +313,7 @@ class DiscordGuildService:
                     {
                         "discord_id": user_id,
                         "discord_username": username,
+                        "server_nick": server_nick,
                         "nickname": server_nick or global_name,
                         "display_nickname": display,
                         "avatar_url": DiscordOAuthService.build_avatar_url(user),
@@ -327,7 +328,57 @@ class DiscordGuildService:
         members.sort(key=lambda item: item["display_nickname"].lower())
         if members:
             cache.set(AOD_MEMBERS_CACHE_KEY, members, AOD_MEMBERS_CACHE_TTL)
+            for item in members:
+                if item.get("server_nick"):
+                    cache.set(
+                        f"discord:aod_member_nick:{item['discord_id']}",
+                        item["server_nick"],
+                        AOD_MEMBERS_CACHE_TTL,
+                    )
         return members
+
+    @staticmethod
+    def fetch_aod_member_server_nick(
+        discord_user_id: str,
+        *,
+        force_refresh: bool = False,
+    ) -> str:
+        """Returns the member's server-specific nickname inside Angels of Death Discord (empty if none)."""
+        user_id = str(discord_user_id or "").strip()
+        token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+        guild_id = settings.DISCORD_AOD_GUILD_ID
+        if not user_id or not token or not guild_id:
+            return ""
+
+        per_user_key = f"discord:aod_member_nick:{user_id}"
+        if not force_refresh:
+            cached_nick = cache.get(per_user_key)
+            if cached_nick is not None:
+                return str(cached_nick)
+            cached_members = cache.get(AOD_MEMBERS_CACHE_KEY)
+            if cached_members:
+                for item in cached_members:
+                    if str(item.get("discord_id")) == user_id:
+                        nick = str(item.get("server_nick") or "").strip()
+                        cache.set(per_user_key, nick, AOD_MEMBERS_CACHE_TTL)
+                        return nick
+
+        try:
+            resp = requests.get(
+                f"{DISCORD_API_BASE}/guilds/{guild_id}/members/{user_id}",
+                headers=build_bot_headers(token),
+                timeout=8,
+            )
+            if not resp.ok:
+                return ""
+            raw = resp.json() if resp.content else {}
+            if not isinstance(raw, dict):
+                return ""
+            nick = str(raw.get("nick") or "").strip()
+            cache.set(per_user_key, nick, AOD_MEMBERS_CACHE_TTL)
+            return nick
+        except (requests.RequestException, ValueError):
+            return ""
 
     @staticmethod
     def diagnose_aod_bot() -> dict[str, Any]:

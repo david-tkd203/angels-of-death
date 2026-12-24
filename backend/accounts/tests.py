@@ -288,6 +288,46 @@ class DiscordAuthTests(TestCase):
         self.assertIn("563180352911310853", ids)
         self.assertIn("333444555666777888", ids)
         self.assertNotIn("999888777666555444", ids)
+        # Server nickname from Angels of Death Discord must take precedence over local/Discord username
+        leader_entry = next(
+            m for m in res.data["members"] if m["discord_id"] == "563180352911310853"
+        )
+        self.assertEqual(leader_entry["display_nickname"], "blvck_w0lf")
+
+        # CurrentUserView (/api/auth/me/) also reflects the AOD server nickname
+        me_res = self.client.get(reverse("auth-me"))
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.data["display_nickname"], "blvck_w0lf")
+
+    @patch("accounts.views.DiscordGuildService.fetch_aod_member_server_nick")
+    @patch("accounts.views.DiscordOAuthService.fetch_guilds")
+    @patch("accounts.views.DiscordOAuthService.fetch_user")
+    @patch("accounts.views.DiscordOAuthService.exchange_code")
+    def test_discord_callback_uses_aod_server_nickname_instead_of_discord_username(
+        self, mock_exchange, mock_user, mock_guilds, mock_server_nick
+    ):
+        mock_exchange.return_value = "token-member"
+        mock_user.return_value = {
+            "id": "563180352911310853",
+            "username": "blvck_w0lf",
+            "global_name": "blvck_w0lf",
+            "avatar": None,
+        }
+        mock_guilds.return_value = [{"id": "1572216667205804065"}]
+        mock_server_nick.return_value = "AOD | Azazel"
+
+        session = self.client.session
+        session["discord_oauth_state"] = "server-nick-state"
+        session.save()
+
+        res = self.client.get(
+            reverse("discord-callback"),
+            {"code": "good-code", "state": "server-nick-state"},
+        )
+        self.assertEqual(res.status_code, 302)
+        profile = DiscordProfile.objects.get(discord_id="563180352911310853")
+        self.assertEqual(profile.nickname, "AOD | Azazel")
+        self.assertEqual(profile.display_nickname, "AOD | Azazel")
 
     @patch("accounts.services.requests.get")
     @override_settings(

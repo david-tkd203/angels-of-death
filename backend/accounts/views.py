@@ -37,6 +37,7 @@ def _upsert_discord_user(
     is_aod_member: bool,
     is_nacion_rp_member: bool,
     is_aod_admin: bool,
+    force_nickname: bool = False,
 ) -> tuple[User, DiscordProfile]:
     profile = (
         DiscordProfile.objects.select_related("user")
@@ -46,8 +47,11 @@ def _upsert_discord_user(
     if profile:
         user = profile.user
         profile.discord_username = discord_username
-        if nickname and not profile.nickname:
+        if nickname and (force_nickname or not profile.nickname):
             profile.nickname = nickname
+            if user.first_name != nickname[:150]:
+                user.first_name = nickname[:150]
+                user.save(update_fields=["first_name"])
         profile.avatar_url = avatar_url
         profile.is_aod_member = is_aod_member
         profile.is_nacion_rp_member = is_nacion_rp_member
@@ -174,17 +178,25 @@ class DiscordCallbackView(APIView):
 
         discord_username = discord_user.get("username") or f"user_{discord_id}"
         global_name = discord_user.get("global_name") or discord_username
+        server_nick = (
+            DiscordGuildService.fetch_aod_member_server_nick(discord_id, force_refresh=True)
+            if membership.is_aod_member
+            else ""
+        )
+        preferred_nickname = server_nick or global_name
         avatar_url = DiscordOAuthService.build_avatar_url(discord_user)
 
         user, profile = _upsert_discord_user(
             discord_id=discord_id,
             discord_username=discord_username,
-            nickname=global_name,
+            nickname=preferred_nickname,
             avatar_url=avatar_url,
             is_aod_member=membership.is_aod_member,
             is_nacion_rp_member=membership.is_nacion_rp_member,
             is_aod_admin=membership.is_aod_admin,
+            force_nickname=bool(server_nick),
         )
+        request.session.pop("manual_nick_override", None)
         login(request, user)
         record_audit(
             action="AUTH_LOGIN_DISCORD",
@@ -254,6 +266,17 @@ class CurrentUserView(APIView):
                 {"detail": "Perfil de Discord no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        if (
+            profile.is_aod_member
+            and DiscordGuildService.is_bot_configured()
+            and not request.session.get("manual_nick_override")
+        ):
+            server_nick = DiscordGuildService.fetch_aod_member_server_nick(
+                profile.discord_id
+            )
+            if server_nick and profile.nickname != server_nick:
+                profile.nickname = server_nick
+                profile.save(update_fields=["nickname"])
         return Response(DiscordProfileSerializer(profile).data)
 
     def patch(self, request):
@@ -268,6 +291,7 @@ class CurrentUserView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         if profile.nickname != previous_nick:
+            request.session["manual_nick_override"] = True
             record_audit(
                 action="PROFILE_NICKNAME_UPDATED",
                 summary=f"Cambio de apodo: '{previous_nick}' → '{profile.nickname}'.",
@@ -320,15 +344,20 @@ class MemberDirectoryView(APIView):
                 )
                 merged: dict[str, dict] = {}
                 for member in guild_members:
-                    merged[member["discord_id"]] = member
+                    merged[member["discord_id"]] = {
+                        k: v for k, v in member.items() if k != "server_nick"
+                    }
+                    # Keep local DB profile nickname synced with AOD Discord server nickname
+                    server_nick = (member.get("server_nick") or "").strip()
+                    if server_nick and member["discord_id"] in local_map:
+                        local_entry = local_map[member["discord_id"]]
+                        if local_entry.get("nickname") != server_nick:
+                            DiscordProfile.objects.filter(
+                                discord_id=member["discord_id"]
+                            ).update(nickname=server_nick)
+
                 for discord_id, local in local_map.items():
-                    if discord_id in merged:
-                        if local.get("nickname"):
-                            merged[discord_id]["nickname"] = local["nickname"]
-                            merged[discord_id]["display_nickname"] = local[
-                                "display_nickname"
-                            ]
-                    else:
+                    if discord_id not in merged:
                         merged[discord_id] = local
 
                 sorted_members = sorted(

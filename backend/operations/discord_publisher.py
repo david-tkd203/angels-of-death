@@ -244,11 +244,101 @@ def _send_bot_message(
 
 class DiscordPublisher:
     @staticmethod
+    def publish_act_internal(
+        act: CriminalAct,
+        *,
+        force_resend: bool = False,
+    ) -> DiscordPublishResult:
+        """Publishes a CriminalAct exclusively to its mapped internal Angels of Death Discord channel."""
+        internal_target = resolve_aod_internal_channel(act.crime_type)
+        if internal_target is None:
+            raise DiscordPublishError(
+                f"El delito «{act.crime_type}» no tiene un canal interno de Angels of Death asignado."
+            )
+        internal_label, internal_channel_id = internal_target
+
+        claim_filters: dict = {"pk": act.pk, "discord_publishing": False}
+        if not force_resend:
+            claim_filters["aod_internal_published"] = False
+
+        claimed = CriminalAct.objects.filter(**claim_filters).update(
+            discord_publishing=True
+        )
+        if not claimed:
+            act.refresh_from_db()
+            return DiscordPublishResult(
+                message_id=act.aod_internal_message_id,
+                channel_config=None,
+                skipped_duplicate=True,
+            )
+
+        try:
+            act.refresh_from_db()
+            if not act.bitacora_text:
+                act.bitacora_text = format_formal_bitacora(act)
+
+            image_paths = [
+                ev.image.path
+                for ev in act.evidence_images.all()
+                if ev.image and getattr(ev.image, "path", None)
+            ]
+            nonce = (
+                f"aod-int-{act.pk}-{int(time.time() // 30)}"
+                if force_resend
+                else f"aod-int-{act.pk}"
+            )
+            act.aod_internal_channel_id = internal_channel_id
+            try:
+                int_msg_id = _send_bot_message(
+                    internal_channel_id,
+                    act.bitacora_text,
+                    image_paths,
+                    nonce=nonce,
+                    thread_title=f"Bitácora AOD — {internal_label}",
+                )
+            except DiscordPublishError as exc:
+                act.aod_internal_last_error = str(exc)
+                act.discord_publishing = False
+                act.save(
+                    update_fields=[
+                        "aod_internal_channel_id",
+                        "aod_internal_last_error",
+                        "discord_publishing",
+                    ]
+                )
+                raise
+
+            act.aod_internal_published = True
+            act.aod_internal_message_id = int_msg_id
+            act.aod_internal_last_error = ""
+            act.discord_publishing = False
+            act.save(
+                update_fields=[
+                    "bitacora_text",
+                    "aod_internal_published",
+                    "aod_internal_channel_id",
+                    "aod_internal_message_id",
+                    "aod_internal_last_error",
+                    "discord_publishing",
+                ]
+            )
+            return DiscordPublishResult(
+                message_id=int_msg_id,
+                channel_config=None,
+                skipped_duplicate=False,
+            )
+        finally:
+            CriminalAct.objects.filter(pk=act.pk, discord_publishing=True).update(
+                discord_publishing=False
+            )
+
+    @staticmethod
     def publish_act(
         act: CriminalAct,
         channel_config: DiscordChannelConfig | None = None,
         *,
         force_resend: bool = False,
+        mirror_internal: bool = True,
     ) -> DiscordPublishResult:
         # Atomic DB claim prevents duplicate messages across concurrent requests / workers.
         claim_filters: dict = {"pk": act.pk, "discord_publishing": False}
@@ -335,7 +425,9 @@ class DiscordPublisher:
                 if (channel_config and channel_config.delivery_mode == DiscordChannelConfig.DeliveryMode.BOT)
                 else (settings.DISCORD_AOD_BITACORA_CHANNEL_ID if not settings.DISCORD_AOD_WEBHOOK_URL else "")
             )
-            internal_target = resolve_aod_internal_channel(act.crime_type)
+            internal_target = (
+                resolve_aod_internal_channel(act.crime_type) if mirror_internal else None
+            )
             if (
                 internal_target is not None
                 and normalize_bot_token(settings.DISCORD_BOT_TOKEN)

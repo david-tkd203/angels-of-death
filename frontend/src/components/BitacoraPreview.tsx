@@ -8,6 +8,7 @@ import {
   Send,
 } from "lucide-react";
 
+import { resolveInternalAodChannel } from "../data/robberyRules";
 import type { BitacoraStyle, CriminalAct, DiscordChannelConfig } from "../types";
 import { formatCurrency, formatDurationLabel } from "../utils/formatters";
 
@@ -20,6 +21,7 @@ interface BitacoraPreviewProps {
       discord_channel_config_id?: number | null;
       bitacora_style?: BitacoraStyle;
       force_resend?: boolean;
+      target?: "both" | "nacion_rp" | "aod_internal";
     },
   ) => Promise<void>;
   onStartNew: () => void;
@@ -51,12 +53,18 @@ export function BitacoraPreview({
     }
   };
 
-  const handlePublish = async () => {
+  const internalCh = resolveInternalAodChannel(act.crime_type);
+
+  const handlePublish = async (target: "nacion_rp" | "aod_internal") => {
     if (publishingRef.current) return;
+    const alreadySent =
+      target === "aod_internal" ? Boolean(act.aod_internal_published) : act.discord_published;
     if (
-      act.discord_published &&
+      alreadySent &&
       !window.confirm(
-        "Esta bitácora ya fue publicada en Discord. ¿Desea reenviarla nuevamente?",
+        target === "aod_internal"
+          ? `Esta bitácora ya fue enviada a AOD Interno (${internalCh?.label || act.crime_type}). ¿Desea reenviarla?`
+          : "Esta bitácora ya fue publicada en La Nación RP OD. ¿Desea reenviarla nuevamente?",
       )
     ) {
       return;
@@ -67,9 +75,14 @@ export function BitacoraPreview({
     try {
       await onPublishDiscord(act.id, {
         discord_channel_config_id:
-          selectedChannelId === "" ? null : Number(selectedChannelId),
+          target === "aod_internal"
+            ? null
+            : selectedChannelId === ""
+              ? null
+              : Number(selectedChannelId),
         bitacora_style: style,
-        force_resend: act.discord_published,
+        force_resend: alreadySent,
+        target,
       });
     } catch (err) {
       setPublishError(
@@ -247,16 +260,32 @@ export function BitacoraPreview({
             <button
               type="button"
               className="btn btn-discord"
-              onClick={handlePublish}
+              onClick={() => handlePublish("nacion_rp")}
               disabled={publishing}
             >
               <Send size={15} />
               {publishing
-                ? "Enviando a Discord..."
+                ? "Enviando..."
                 : act.discord_published
-                  ? "Reenviar a Discord"
-                  : "Publicar en Discord"}
+                  ? "Reenviar a Nación RP"
+                  : "Enviar a Nación RP"}
             </button>
+            {internalCh && (
+              <button
+                type="button"
+                className="btn btn-amber"
+                onClick={() => handlePublish("aod_internal")}
+                disabled={publishing}
+                title={`Enviar al canal interno AOD #${internalCh.label} (${internalCh.channelId})`}
+              >
+                <Send size={15} />
+                {publishing
+                  ? "Enviando..."
+                  : act.aod_internal_published
+                    ? `Reenviar a AOD (${internalCh.label})`
+                    : `Enviar a AOD (${internalCh.label})`}
+              </button>
+            )}
           </div>
         </div>
       </div>

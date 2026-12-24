@@ -619,6 +619,43 @@ class DiscordPublishingAndConfigTests(TestCase):
 
     @patch("operations.discord_publisher.requests.post")
     @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")
+    def test_publish_act_only_to_internal_aod_crime_channel_without_duplicating_nacion_rp(
+        self, mock_post
+    ):
+        cache.clear()
+        mock_response = MagicMock()
+        mock_response.content = b'{"id": "444444444444444444"}'
+        mock_response.json.return_value = {"id": "444444444444444444"}
+        mock_response.raise_for_status.return_value = None
+        mock_post.return_value = mock_response
+
+        act = CriminalAct.objects.create(
+            created_by=self.admin_user,
+            crime_type="Joyería",
+            participant_count=6,
+            participant_nicknames=["Azazel"],
+            clothing_color="Negro y rojo",
+            vehicle_model="Kamacho",
+            vehicle_color="Negro",
+            postal_code="4020",
+            status=CriminalAct.Status.COMPLETED,
+            is_successful=True,
+            discord_published=True,  # Already published to La Nación RP earlier
+        )
+        self.client.force_authenticate(user=self.admin_user)
+        res = self.client.post(
+            reverse("act-publish-discord", args=[act.id]),
+            {"target": "aod_internal", "force_resend": False},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data["aod_internal_published"])
+        self.assertEqual(res.data["aod_internal_channel_id"], "1572216669231775781")
+        self.assertEqual(mock_post.call_count, 1)
+        self.assertIn("1572216669231775781", mock_post.call_args.args[0])
+
+    @patch("operations.discord_publisher.requests.post")
+    @override_settings(DISCORD_BOT_TOKEN="bot-secret-token")
     def test_in_flight_db_lock_skips_concurrent_discord_publish(self, mock_post):
         cache.clear()
         config = DiscordChannelConfig.objects.create(

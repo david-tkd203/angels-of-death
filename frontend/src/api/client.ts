@@ -207,6 +207,7 @@ export const operationsApi = {
       discord_channel_config_id?: number | null;
       bitacora_style?: BitacoraStyle;
       force_resend?: boolean;
+      target?: "both" | "nacion_rp" | "aod_internal";
     },
   ) =>
     request<CriminalAct>(`/api/operations/acts/${actId}/publish-discord/`, {

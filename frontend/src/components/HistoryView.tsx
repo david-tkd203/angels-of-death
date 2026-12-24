@@ -7,14 +7,18 @@ import {
   ChevronUp,
   Copy,
   Plus,
+  RotateCw,
   Search,
   Send,
   Trash2,
   XCircle,
 } from "lucide-react";
 
+import { resolveInternalAodChannel } from "../data/robberyRules";
 import type { CriminalAct, DiscordChannelConfig, OperationsStats } from "../types";
 import { formatCurrency, formatDateTime, formatDurationLabel } from "../utils/formatters";
+
+type ActDiscordTarget = "both" | "nacion_rp" | "aod_internal";
 
 interface HistoryViewProps {
   acts: CriminalAct[];
@@ -27,6 +31,7 @@ interface HistoryViewProps {
     actId: number,
     channelId?: number | null,
     forceResend?: boolean,
+    target?: ActDiscordTarget,
   ) => Promise<void>;
   onDeleteAct: (actId: number) => Promise<void>;
   onOpenRetroactiveModal: () => void;
@@ -46,8 +51,8 @@ export function HistoryView({
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<number | null>(highlightActId);
   const [copiedId, setCopiedId] = useState<number | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const busyRef = useRef<number | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -79,27 +84,46 @@ export function HistoryView({
     }
   };
 
-  const handlePublish = async (act: CriminalAct) => {
+  const handlePublishTarget = async (act: CriminalAct, target: ActDiscordTarget) => {
     if (busyRef.current !== null) return;
+    const internal = resolveInternalAodChannel(act.crime_type);
+    const alreadySent =
+      target === "aod_internal"
+        ? Boolean(act.aod_internal_published)
+        : target === "nacion_rp"
+          ? act.discord_published
+          : act.discord_published;
+
     if (
-      act.discord_published &&
+      alreadySent &&
       !window.confirm(
-        "Esta bitácora ya fue publicada en Discord. ¿Desea reenviarla nuevamente?",
+        target === "aod_internal"
+          ? `Esta bitácora ya fue enviada al canal interno AOD (${internal?.label || act.crime_type}). ¿Desea reenviarla?`
+          : "Esta bitácora ya fue publicada en La Nación RP OD. ¿Desea reenviarla nuevamente?",
       )
     ) {
       return;
     }
-    busyRef.current = act.id;
-    setBusyId(act.id);
+
+    const opKey = `${act.id}:${target}`;
+    busyRef.current = opKey;
+    setBusyKey(opKey);
     setFeedback(null);
     const defaultCh = channels.find((c) => c.is_default) || channels[0] || null;
     try {
       await onPublishDiscord(
         act.id,
-        defaultCh ? defaultCh.id : null,
-        act.discord_published,
+        target === "aod_internal" ? null : defaultCh ? defaultCh.id : null,
+        alreadySent,
+        target,
       );
-      setFeedback({ type: "ok", text: "Bitácora enviada correctamente a Discord." });
+      setFeedback({
+        type: "ok",
+        text:
+          target === "aod_internal"
+            ? `Bitácora enviada correctamente a AOD Interno: ${internal?.label || act.crime_type} (${internal?.channelId || ""}).`
+            : "Bitácora enviada correctamente al canal de La Nación RP OD.",
+      });
     } catch (err) {
       setFeedback({
         type: "err",
@@ -107,7 +131,7 @@ export function HistoryView({
       });
     } finally {
       busyRef.current = null;
-      setBusyId(null);
+      setBusyKey(null);
     }
   };
 
@@ -212,31 +236,44 @@ export function HistoryView({
           <div style={{ borderTop: "1px solid var(--border-subtle)" }}>
             {filtered.map((act) => {
               const isOpen = expandedId === act.id;
+              const internalCh = resolveInternalAodChannel(act.crime_type);
+              const busyNacion = busyKey === `${act.id}:nacion_rp`;
+              const busyInternal = busyKey === `${act.id}:aod_internal`;
+              const anyBusy = busyKey !== null;
+
               return (
                 <div key={act.id} className="list-row">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedId(isOpen ? null : act.id)}
+                  <div
                     style={{
-                      width: "100%",
-                      background: "transparent",
-                      border: "none",
-                      color: "inherit",
-                      padding: "16px 6px",
-                      cursor: "pointer",
+                      padding: "14px 6px",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "space-between",
                       gap: 12,
-                      textAlign: "left",
                       flexWrap: "wrap",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(isOpen ? null : act.id)}
+                      style={{
+                        flex: 1,
+                        minWidth: 220,
+                        background: "transparent",
+                        border: "none",
+                        color: "inherit",
+                        padding: 0,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                        textAlign: "left",
+                      }}
+                    >
                       {act.is_successful ? (
-                        <CheckCircle2 size={17} color="var(--emerald)" />
+                        <CheckCircle2 size={17} color="var(--emerald)" style={{ flexShrink: 0 }} />
                       ) : (
-                        <XCircle size={17} color="var(--crimson)" />
+                        <XCircle size={17} color="var(--crimson)" style={{ flexShrink: 0 }} />
                       )}
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 14.5 }}>
@@ -252,23 +289,70 @@ export function HistoryView({
                           {formatDurationLabel(act.duration_seconds)}
                         </div>
                       </div>
-                    </div>
+                    </button>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                      <span className="mono" style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span className="mono" style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)", marginRight: 4 }}>
                         {formatCurrency(act.dirty_money_total)}
                       </span>
+
                       <span className={`badge ${act.discord_published ? "badge-emerald" : "badge-amber"}`}>
-                        {act.discord_published ? "Nación RP" : "Pendiente"}
+                        {act.discord_published ? "Nación RP ✓" : "Nación RP"}
                       </span>
-                      {act.aod_internal_published && (
-                        <span className="badge badge-emerald" title={`Enviada a canal interno AOD ${act.aod_internal_channel_id}`}>
-                          AOD Interno
+
+                      {internalCh && (
+                        <span
+                          className={`badge ${act.aod_internal_published ? "badge-emerald" : "badge-neutral"}`}
+                          title={`Canal interno AOD: ${internalCh.channelId}`}
+                        >
+                          {act.aod_internal_published ? `AOD ${internalCh.label} ✓` : `AOD ${internalCh.label}`}
                         </span>
                       )}
-                      {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+
+                      {/* Direct Send / Resend button to La Nación RP OD */}
+                      <button
+                        type="button"
+                        className="btn btn-discord btn-sm"
+                        disabled={anyBusy}
+                        onClick={() => handlePublishTarget(act, "nacion_rp")}
+                        title="Enviar o reenviar al canal de Bitácora en La Nación RP OD (1509715831066722544)"
+                      >
+                        {act.discord_published ? <RotateCw size={12} /> : <Send size={12} />}
+                        {busyNacion
+                          ? "Enviando..."
+                          : act.discord_published
+                            ? "Reenviar Nación RP"
+                            : "A Nación RP"}
+                      </button>
+
+                      {/* Direct Send / Resend button to corresponding internal AOD crime channel */}
+                      {internalCh && (
+                        <button
+                          type="button"
+                          className="btn btn-amber btn-sm"
+                          disabled={anyBusy}
+                          onClick={() => handlePublishTarget(act, "aod_internal")}
+                          title={`Enviar al canal interno AOD #${internalCh.label} (${internalCh.channelId})`}
+                        >
+                          {act.aod_internal_published ? <RotateCw size={12} /> : <Send size={12} />}
+                          {busyInternal
+                            ? "Enviando..."
+                            : act.aod_internal_published
+                              ? `Reenviar ${internalCh.label}`
+                              : `A AOD: ${internalCh.label}`}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setExpandedId(isOpen ? null : act.id)}
+                        aria-label={isOpen ? "Contraer detalle" : "Ver detalle"}
+                      >
+                        {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                      </button>
                     </div>
-                  </button>
+                  </div>
 
                   {isOpen && (
                     <div
@@ -281,7 +365,7 @@ export function HistoryView({
                     >
                       {act.discord_last_error && !act.discord_published && (
                         <div className="alert-banner alert-error">
-                          <span>Error Discord: {act.discord_last_error}</span>
+                          <span>Error La Nación RP: {act.discord_last_error}</span>
                         </div>
                       )}
                       {act.aod_internal_last_error && !act.aod_internal_published && (
@@ -322,16 +406,31 @@ export function HistoryView({
                         <button
                           type="button"
                           className="btn btn-discord btn-sm"
-                          disabled={busyId === act.id}
-                          onClick={() => handlePublish(act)}
+                          disabled={anyBusy}
+                          onClick={() => handlePublishTarget(act, "nacion_rp")}
                         >
                           <Send size={13} />
-                          {busyId === act.id
+                          {busyNacion
                             ? "Enviando..."
                             : act.discord_published
-                              ? "Reenviar a Discord"
-                              : "Publicar en Discord"}
+                              ? "Reenviar a Nación RP"
+                              : "Enviar a Nación RP"}
                         </button>
+                        {internalCh && (
+                          <button
+                            type="button"
+                            className="btn btn-amber btn-sm"
+                            disabled={anyBusy}
+                            onClick={() => handlePublishTarget(act, "aod_internal")}
+                          >
+                            <Send size={13} />
+                            {busyInternal
+                              ? "Enviando..."
+                              : act.aod_internal_published
+                                ? `Reenviar a AOD (${internalCh.label})`
+                                : `Enviar a AOD (${internalCh.label})`}
+                          </button>
+                        )}
                         {isAdmin && (
                           <button
                             type="button"

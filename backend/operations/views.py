@@ -448,6 +448,8 @@ class PublishActDiscordView(APIView):
             CriminalAct.objects.prefetch_related("loot_items", "evidence_images"),
             pk=act_id,
         )
+        raw_target = str(request.data.get("target", "both")).strip().lower()
+        target = raw_target if raw_target in ("both", "nacion_rp", "aod_internal") else "both"
         force_resend = bool(request.data.get("force_resend", False))
         style = request.data.get("bitacora_style")
         if style in dict(CriminalAct.BitacoraStyle.choices):
@@ -456,12 +458,12 @@ class PublishActDiscordView(APIView):
             act.save(update_fields=["bitacora_style", "bitacora_text"])
 
         if force_resend:
-            lock_key = f"discord:publish_cooldown:{act.pk}"
+            lock_key = f"discord:publish_cooldown:{act.pk}:{target}"
             if not cache.add(lock_key, True, timeout=10):
                 return Response(
                     {
                         "detail": (
-                            "Esta bitácora ya fue enviada hace unos segundos. "
+                            "Esta bitácora ya fue enviada hace unos segundos a ese destino. "
                             "Espere 10 segundos antes de reenviar."
                         ),
                         "act": CriminalActSerializer(act, context={"request": request}).data,
@@ -470,31 +472,42 @@ class PublishActDiscordView(APIView):
                 )
 
         config_id = request.data.get("discord_channel_config_id")
-        config = resolve_channel_config(config_id)
+        config = resolve_channel_config(config_id) if target != "aod_internal" else None
         try:
-            result = DiscordPublisher.publish_act(act, config, force_resend=force_resend)
+            if target == "aod_internal":
+                result = DiscordPublisher.publish_act_internal(
+                    act, force_resend=force_resend
+                )
+            else:
+                result = DiscordPublisher.publish_act(
+                    act,
+                    config,
+                    force_resend=force_resend,
+                    mirror_internal=(target == "both"),
+                )
             if not result.skipped_duplicate:
                 record_audit(
                     action="DISCORD_PUBLISHED",
-                    summary=f"Bitácora #{act.pk} ({act.crime_type}) {'reenviada' if force_resend else 'publicada'} en Discord.",
+                    summary=f"Bitácora #{act.pk} ({act.crime_type}) {'reenviada' if force_resend else 'publicada'} en Discord ({target}).",
                     request=request,
                     target_type="criminal_act",
                     target_id=act.pk,
                     metadata={
+                        "target": target,
                         "message_id": result.message_id,
                         "force_resend": force_resend,
-                        "channel_name": config.name if config else "default",
-                        "channel_id": config.channel_id if config else "",
+                        "channel_name": config.name if config else target,
+                        "channel_id": act.aod_internal_channel_id if target == "aod_internal" else (config.channel_id if config else ""),
                     },
                 )
         except DiscordPublishError as exc:
             record_audit(
                 action="DISCORD_PUBLISH_FAILED",
-                summary=f"Fallo al publicar bitácora #{act.pk} en Discord.",
+                summary=f"Fallo al publicar bitácora #{act.pk} en Discord ({target}).",
                 request=request,
                 target_type="criminal_act",
                 target_id=act.pk,
-                metadata={"error": str(exc)[:250]},
+                metadata={"target": target, "error": str(exc)[:250]},
             )
             return Response(
                 {

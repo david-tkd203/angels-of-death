@@ -363,10 +363,16 @@ export function DashboardPage() {
       discord_channel_config_id?: number | null;
       bitacora_style?: BitacoraStyle;
       force_resend?: boolean;
+      target?: "both" | "nacion_rp" | "aod_internal";
     },
   ) => {
     setOverlay({
-      title: "Publicando en Discord...",
+      title:
+        options?.target === "aod_internal"
+          ? "Enviando al Discord interno de AOD..."
+          : options?.target === "nacion_rp"
+            ? "Enviando a La Nación RP OD..."
+            : "Publicando en Discord...",
       subtitle: "Enviando bitácora formal y evidencias adjuntas",
     });
     try {
@@ -778,10 +784,11 @@ export function DashboardPage() {
                 isAdmin={Boolean(user?.is_aod_admin)}
                 externalNotice={historyNotice}
                 highlightActId={highlightActId}
-                onPublishDiscord={(actId, channelId, forceResend) =>
+                onPublishDiscord={(actId, channelId, forceResend, target) =>
                   handlePublishDiscord(actId, {
                     discord_channel_config_id: channelId,
                     force_resend: forceResend,
+                    target,
                   })
                 }
                 onDeleteAct={handleDeleteAct}

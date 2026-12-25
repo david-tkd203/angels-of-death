@@ -155,9 +155,23 @@ DISCORD_AOD_GUILD_ID = os.getenv(
 DISCORD_ADMIN_USER_IDS = [
     uid.strip()
     for uid in os.getenv(
-        "DISCORD_ADMIN_USER_IDS", "563180352911310853,1095390976446578829"
+        "DISCORD_ADMIN_USER_IDS", "563180352911310853"
     ).split(",")
     if uid.strip()
+]
+
+# Role-based access control for Angels of Death Discord server
+DISCORD_AOD_REQUIRE_ROLE = os.getenv(
+    "DISCORD_AOD_REQUIRE_ROLE", "True"
+).lower() in ("1", "true", "yes")
+DISCORD_AOD_MIN_ROLE_NAME = (
+    os.getenv("DISCORD_AOD_MIN_ROLE_NAME", "prospecto").strip() or "prospecto"
+)
+DISCORD_AOD_MIN_ROLE_ID = os.getenv("DISCORD_AOD_MIN_ROLE_ID", "").strip()
+DISCORD_AOD_ALLOWED_ROLE_IDS = [
+    rid.strip()
+    for rid in os.getenv("DISCORD_AOD_ALLOWED_ROLE_IDS", "").split(",")
+    if rid.strip()
 ]
 
 DISCORD_BOT_TOKEN = os.getenv("DISCORD_BOT_TOKEN", "").strip()

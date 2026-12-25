@@ -15,6 +15,10 @@ class DiscordProfile(models.Model):
     is_aod_member = models.BooleanField(default=False)
     is_nacion_rp_member = models.BooleanField(default=False)
     is_aod_admin = models.BooleanField(default=False)
+    discord_role_ids = models.JSONField(default=list, blank=True)
+    discord_roles = models.JSONField(default=list, blank=True)
+    highest_role_name = models.CharField(max_length=100, blank=True)
+    has_required_role = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

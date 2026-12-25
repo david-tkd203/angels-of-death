@@ -704,6 +704,19 @@ export function DashboardPage() {
               >
                 {user?.is_aod_admin && <ShieldCheck size={13} color="var(--amber)" />}
                 <span>{user?.display_nickname}</span>
+                {user?.highest_role_name && (
+                  <span
+                    className="badge badge-neutral"
+                    style={{
+                      fontSize: 10,
+                      padding: "2px 7px",
+                      borderColor: user.discord_roles?.[0]?.color || undefined,
+                      color: user.discord_roles?.[0]?.color || "var(--text-secondary)",
+                    }}
+                  >
+                    {user.highest_role_name}
+                  </span>
+                )}
                 <Edit3 size={11} color="var(--text-muted)" />
               </button>
             )}

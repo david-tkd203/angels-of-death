@@ -252,6 +252,41 @@ export function DiscordConfigView({
                 </div>
               )}
 
+              {botStatus.roles && botStatus.roles.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                    Roles de acceso en AOD ({botStatus.roles_count ?? botStatus.roles.length}) ·{" "}
+                    Rol mínimo detectado:{" "}
+                    <strong style={{ color: botStatus.min_role_matched ? "var(--emerald)" : "var(--amber)" }}>
+                      {botStatus.min_role_matched
+                        ? `${botStatus.min_role_matched.name} (pos. ${botStatus.min_role_matched.position})`
+                        : `«${botStatus.min_role_name || "prospecto"}» no encontrado (se exige cualquier rol AOD)`}
+                    </strong>
+                  </div>
+                  <div className="chip-row">
+                    {botStatus.roles.map((role) => (
+                      <span
+                        key={role.id}
+                        className="chip"
+                        title={`ID: ${role.id} · Posición: ${role.position}`}
+                        style={{
+                          borderColor: role.meets_minimum
+                            ? role.color || "rgba(34, 197, 94, 0.5)"
+                            : "var(--border-subtle)",
+                          color: role.meets_minimum
+                            ? role.color || "var(--text-primary)"
+                            : "var(--text-muted)",
+                          opacity: role.meets_minimum ? 1 : 0.55,
+                        }}
+                      >
+                        {role.meets_minimum ? "✓ " : "✕ "}
+                        {role.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {botStatus.members_intent_ok && botStatus.sample_members.length > 0 && (
                 <div className="chip-row">
                   {botStatus.sample_members.map((nick) => (

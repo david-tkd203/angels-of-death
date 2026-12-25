@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 
 from .audit import record_audit
 from .models import AuditLog, DiscordProfile
-from .permissions import IsAODAdmin, IsAODMember
+from .permissions import IsAODAdmin, IsAODMember, sync_profile_admin_status
 from .serializers import (
     AuditLogSerializer,
     DiscordProfileSerializer,
@@ -37,6 +37,10 @@ def _upsert_discord_user(
     is_aod_member: bool,
     is_nacion_rp_member: bool,
     is_aod_admin: bool,
+    discord_role_ids: list[str] | None = None,
+    discord_roles: list[dict] | None = None,
+    highest_role_name: str = "",
+    has_required_role: bool = False,
     force_nickname: bool = False,
 ) -> tuple[User, DiscordProfile]:
     profile = (
@@ -56,6 +60,12 @@ def _upsert_discord_user(
         profile.is_aod_member = is_aod_member
         profile.is_nacion_rp_member = is_nacion_rp_member
         profile.is_aod_admin = is_aod_admin
+        if discord_role_ids is not None:
+            profile.discord_role_ids = discord_role_ids
+        if discord_roles is not None:
+            profile.discord_roles = discord_roles
+        profile.highest_role_name = highest_role_name
+        profile.has_required_role = bool(has_required_role or is_aod_admin)
         profile.save()
         if user.username.startswith("discord_") and (
             user.is_staff != is_aod_admin or user.is_superuser != is_aod_admin
@@ -88,6 +98,10 @@ def _upsert_discord_user(
         is_aod_member=is_aod_member,
         is_nacion_rp_member=is_nacion_rp_member,
         is_aod_admin=is_aod_admin,
+        discord_role_ids=discord_role_ids or [],
+        discord_roles=discord_roles or [],
+        highest_role_name=highest_role_name,
+        has_required_role=bool(has_required_role or is_aod_admin),
     )
     return user, profile
 
@@ -110,6 +124,8 @@ class AuthConfigView(APIView):
                 "dev_auth_enabled": bool(settings.DEBUG and settings.ALLOW_DEV_AUTH),
                 "aod_guild_id": settings.DISCORD_AOD_GUILD_ID,
                 "nacion_rp_guild_id": settings.DISCORD_NACION_RP_GUILD_ID,
+                "require_aod_role": bool(settings.DISCORD_AOD_REQUIRE_ROLE),
+                "min_role_name": settings.DISCORD_AOD_MIN_ROLE_NAME,
             }
         )
 
@@ -178,11 +194,106 @@ class DiscordCallbackView(APIView):
 
         discord_username = discord_user.get("username") or f"user_{discord_id}"
         global_name = discord_user.get("global_name") or discord_username
-        server_nick = (
-            DiscordGuildService.fetch_aod_member_server_nick(discord_id, force_refresh=True)
+
+        member_record = (
+            DiscordGuildService.fetch_aod_member_record(discord_id, force_refresh=True)
             if membership.is_aod_member
-            else ""
+            else None
         )
+        guild_roles: list[dict] = []
+        if member_record and member_record.get("in_guild"):
+            try:
+                guild_roles = DiscordGuildService.fetch_aod_guild_roles(force_refresh=True)
+            except DiscordGuildError:
+                guild_roles = []
+
+        role_eval = {
+            "roles": [],
+            "role_ids": [],
+            "highest_role_name": "",
+            "has_required_role": membership.is_aod_admin,
+            "min_role_name": settings.DISCORD_AOD_MIN_ROLE_NAME,
+            "reason": "admin_override" if membership.is_aod_admin else "role_verification_unavailable",
+        }
+
+        if member_record is not None:
+            if not member_record.get("in_guild") and not membership.is_aod_admin:
+                record_audit(
+                    action="AUTH_LOGIN_DENIED",
+                    summary=f"Intento de acceso denegado para {discord_username} (no encontrado en servidor AOD).",
+                    request=request,
+                    actor_discord_id=discord_id,
+                    actor_nickname=str(global_name),
+                    target_type="auth",
+                    metadata={"reason": "not_aod_member"},
+                )
+                return self._redirect_error("not_aod_member")
+            if member_record.get("in_guild"):
+                role_eval = DiscordGuildService.evaluate_member_roles(
+                    discord_id,
+                    member_record.get("role_ids") or [],
+                    guild_roles,
+                    is_aod_admin=membership.is_aod_admin,
+                )
+
+        if settings.DISCORD_AOD_REQUIRE_ROLE and not membership.is_aod_admin:
+            if member_record is None or not guild_roles:
+                record_audit(
+                    action="AUTH_LOGIN_DENIED",
+                    summary=f"Acceso bloqueado para {discord_username}: no se pudieron verificar sus roles en Angels of Death.",
+                    request=request,
+                    actor_discord_id=discord_id,
+                    actor_nickname=str(global_name),
+                    target_type="auth",
+                    metadata={"reason": "role_verification_unavailable"},
+                )
+                return self._redirect_error("role_verification_unavailable")
+
+            if not role_eval["has_required_role"]:
+                existing = DiscordProfile.objects.select_related("user").filter(
+                    discord_id=discord_id
+                ).first()
+                if existing:
+                    existing.discord_role_ids = role_eval["role_ids"]
+                    existing.discord_roles = role_eval["roles"]
+                    existing.highest_role_name = role_eval["highest_role_name"]
+                    existing.has_required_role = False
+                    existing.is_aod_admin = False
+                    existing.save(
+                        update_fields=[
+                            "discord_role_ids",
+                            "discord_roles",
+                            "highest_role_name",
+                            "has_required_role",
+                            "is_aod_admin",
+                        ]
+                    )
+                    sync_profile_admin_status(existing)
+
+                err_code = (
+                    "role_below_prospecto"
+                    if role_eval["reason"] == "role_below_minimum"
+                    else "missing_aod_role"
+                )
+                record_audit(
+                    action="AUTH_LOGIN_DENIED",
+                    summary=(
+                        f"Acceso denegado para {member_record.get('nick') or global_name}: "
+                        f"rol insuficiente en AOD (requiere mínimo {role_eval['min_role_name']})."
+                    ),
+                    request=request,
+                    actor_discord_id=discord_id,
+                    actor_nickname=str(member_record.get("nick") or global_name),
+                    target_type="auth",
+                    metadata={
+                        "reason": role_eval["reason"],
+                        "roles": [r["name"] for r in role_eval["roles"]],
+                        "min_role_name": role_eval["min_role_name"],
+                    },
+                )
+                return self._redirect_error(err_code)
+
+        server_nick = str((member_record or {}).get("nick") or "").strip()
         preferred_nickname = server_nick or global_name
         avatar_url = DiscordOAuthService.build_avatar_url(discord_user)
 
@@ -194,17 +305,28 @@ class DiscordCallbackView(APIView):
             is_aod_member=membership.is_aod_member,
             is_nacion_rp_member=membership.is_nacion_rp_member,
             is_aod_admin=membership.is_aod_admin,
+            discord_role_ids=role_eval["role_ids"],
+            discord_roles=role_eval["roles"],
+            highest_role_name=role_eval["highest_role_name"],
+            has_required_role=bool(role_eval["has_required_role"] or membership.is_aod_admin),
             force_nickname=bool(server_nick),
         )
         request.session.pop("manual_nick_override", None)
         login(request, user)
         record_audit(
             action="AUTH_LOGIN_DISCORD",
-            summary=f"Inicio de sesión mediante Discord ({profile.display_nickname}).",
+            summary=(
+                f"Inicio de sesión mediante Discord ({profile.display_nickname}"
+                f"{f' · {profile.highest_role_name}' if profile.highest_role_name else ''})."
+            ),
             request=request,
             user=user,
             target_type="auth",
-            metadata={"is_aod_admin": profile.is_aod_admin},
+            metadata={
+                "is_aod_admin": profile.is_aod_admin,
+                "highest_role_name": profile.highest_role_name,
+                "roles": [r.get("name") for r in (profile.discord_roles or [])],
+            },
         )
         return redirect(f"{settings.FRONTEND_URL}/")
 
@@ -241,6 +363,7 @@ class DevLoginView(APIView):
         discord_id = str(request.data.get("discord_id", "")).strip() or default_admin_id
         is_aod_admin = discord_id in set(settings.DISCORD_ADMIN_USER_IDS)
 
+        dev_role_name = "Admin (Dev)" if is_aod_admin else "Prospecto"
         user, profile = _upsert_discord_user(
             discord_id=discord_id,
             discord_username=nickname.lower().replace(" ", "_"),
@@ -249,6 +372,17 @@ class DevLoginView(APIView):
             is_aod_member=True,
             is_nacion_rp_member=True,
             is_aod_admin=is_aod_admin,
+            discord_role_ids=["dev-role"],
+            discord_roles=[
+                {
+                    "id": "dev-role",
+                    "name": dev_role_name,
+                    "position": 10 if is_aod_admin else 1,
+                    "color": "#d4a44e" if is_aod_admin else "#c81e2b",
+                }
+            ],
+            highest_role_name=dev_role_name,
+            has_required_role=True,
         )
         profile.nickname = nickname
         profile.save(update_fields=["nickname"])
@@ -266,17 +400,101 @@ class CurrentUserView(APIView):
                 {"detail": "Perfil de Discord no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        if (
-            profile.is_aod_member
-            and DiscordGuildService.is_bot_configured()
-            and not request.session.get("manual_nick_override")
-        ):
-            server_nick = DiscordGuildService.fetch_aod_member_server_nick(
-                profile.discord_id
-            )
-            if server_nick and profile.nickname != server_nick:
-                profile.nickname = server_nick
-                profile.save(update_fields=["nickname"])
+        is_admin = sync_profile_admin_status(profile)
+        if profile.is_aod_member and DiscordGuildService.is_bot_configured():
+            record = DiscordGuildService.fetch_aod_member_record(profile.discord_id)
+            if record is not None:
+                update_fields: list[str] = []
+                if not record.get("in_guild") and not is_admin:
+                    profile.is_aod_member = False
+                    profile.has_required_role = False
+                    profile.discord_role_ids = []
+                    profile.discord_roles = []
+                    profile.highest_role_name = ""
+                    profile.save(
+                        update_fields=[
+                            "is_aod_member",
+                            "has_required_role",
+                            "discord_role_ids",
+                            "discord_roles",
+                            "highest_role_name",
+                        ]
+                    )
+                    record_audit(
+                        action="AUTH_SESSION_REVOKED",
+                        summary=f"Sesión revocada para {profile.display_nickname}: ya no pertenece al servidor AOD.",
+                        request=request,
+                        target_type="auth",
+                    )
+                    logout(request)
+                    return Response(
+                        {
+                            "detail": "Acceso revocado: su cuenta ya no pertenece al servidor de Angels of Death (AOD).",
+                            "code": "not_aod_member",
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                if record.get("in_guild"):
+                    server_nick = str(record.get("nick") or "").strip()
+                    if (
+                        server_nick
+                        and not request.session.get("manual_nick_override")
+                        and profile.nickname != server_nick
+                    ):
+                        profile.nickname = server_nick
+                        update_fields.append("nickname")
+
+                    try:
+                        guild_roles = DiscordGuildService.fetch_aod_guild_roles()
+                    except DiscordGuildError:
+                        guild_roles = []
+
+                    if guild_roles:
+                        role_eval = DiscordGuildService.evaluate_member_roles(
+                            profile.discord_id,
+                            record.get("role_ids") or [],
+                            guild_roles,
+                            is_aod_admin=is_admin,
+                        )
+                        if profile.discord_role_ids != role_eval["role_ids"]:
+                            profile.discord_role_ids = role_eval["role_ids"]
+                            update_fields.append("discord_role_ids")
+                        if profile.discord_roles != role_eval["roles"]:
+                            profile.discord_roles = role_eval["roles"]
+                            update_fields.append("discord_roles")
+                        if profile.highest_role_name != role_eval["highest_role_name"]:
+                            profile.highest_role_name = role_eval["highest_role_name"]
+                            update_fields.append("highest_role_name")
+                        if profile.has_required_role != role_eval["has_required_role"]:
+                            profile.has_required_role = role_eval["has_required_role"]
+                            update_fields.append("has_required_role")
+
+                if update_fields:
+                    profile.save(update_fields=update_fields)
+
+                if (
+                    not is_admin
+                    and settings.DISCORD_AOD_REQUIRE_ROLE
+                    and not profile.has_required_role
+                ):
+                    record_audit(
+                        action="AUTH_SESSION_REVOKED",
+                        summary=f"Sesión revocada para {profile.display_nickname}: sin rol mínimo de Prospecto en AOD.",
+                        request=request,
+                        target_type="auth",
+                        metadata={
+                            "roles": [r.get("name") for r in (profile.discord_roles or [])]
+                        },
+                    )
+                    logout(request)
+                    return Response(
+                        {
+                            "detail": "Acceso revocado: necesita al menos el rol «Prospecto» en el Discord de Angels of Death (AOD).",
+                            "code": "missing_aod_role",
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
         return Response(DiscordProfileSerializer(profile).data)
 
     def patch(self, request):
@@ -344,17 +562,34 @@ class MemberDirectoryView(APIView):
                 )
                 merged: dict[str, dict] = {}
                 for member in guild_members:
+                    # Hide roleless visitors from the AOD operational roster when roles were verified
+                    if (
+                        settings.DISCORD_AOD_REQUIRE_ROLE
+                        and member.get("has_required_role") is False
+                        and not member.get("is_aod_admin")
+                    ):
+                        continue
                     merged[member["discord_id"]] = {
-                        k: v for k, v in member.items() if k != "server_nick"
+                        k: v
+                        for k, v in member.items()
+                        if k not in ("server_nick", "_raw_role_ids")
                     }
-                    # Keep local DB profile nickname synced with AOD Discord server nickname
+                    # Keep local DB profile nickname & roles synced with AOD Discord server
                     server_nick = (member.get("server_nick") or "").strip()
-                    if server_nick and member["discord_id"] in local_map:
+                    if member["discord_id"] in local_map:
+                        updates: dict = {}
                         local_entry = local_map[member["discord_id"]]
-                        if local_entry.get("nickname") != server_nick:
+                        if server_nick and local_entry.get("nickname") != server_nick:
+                            updates["nickname"] = server_nick
+                        if member.get("discord_roles"):
+                            updates["discord_role_ids"] = member.get("discord_role_ids", [])
+                            updates["discord_roles"] = member.get("discord_roles", [])
+                            updates["highest_role_name"] = member.get("highest_role_name", "")
+                            updates["has_required_role"] = bool(member.get("has_required_role"))
+                        if updates:
                             DiscordProfile.objects.filter(
                                 discord_id=member["discord_id"]
-                            ).update(nickname=server_nick)
+                            ).update(**updates)
 
                 for discord_id, local in local_map.items():
                     if discord_id not in merged:

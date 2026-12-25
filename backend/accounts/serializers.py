@@ -17,6 +17,10 @@ class DiscordProfileSerializer(serializers.ModelSerializer):
             "is_aod_member",
             "is_nacion_rp_member",
             "is_aod_admin",
+            "discord_role_ids",
+            "discord_roles",
+            "highest_role_name",
+            "has_required_role",
         ]
         read_only_fields = [
             "discord_id",
@@ -25,6 +29,10 @@ class DiscordProfileSerializer(serializers.ModelSerializer):
             "is_aod_member",
             "is_nacion_rp_member",
             "is_aod_admin",
+            "discord_role_ids",
+            "discord_roles",
+            "highest_role_name",
+            "has_required_role",
         ]
 
 
@@ -40,6 +48,9 @@ class MemberSummarySerializer(serializers.ModelSerializer):
             "display_nickname",
             "avatar_url",
             "is_aod_admin",
+            "highest_role_name",
+            "discord_roles",
+            "has_required_role",
         ]
 
 

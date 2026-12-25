@@ -1,4 +1,5 @@
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlencode
@@ -11,7 +12,24 @@ DISCORD_API_BASE = "https://discord.com/api/v10"
 DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
 DISCORD_BOT_USER_AGENT = "DiscordBot (https://angels-of-death.local, 1.0)"
 AOD_MEMBERS_CACHE_KEY = "discord:aod_guild_members"
+AOD_ROLES_CACHE_KEY = "discord:aod_guild_roles"
+AOD_MEMBER_RECORD_CACHE_PREFIX = "discord:aod_member_record:"
 AOD_MEMBERS_CACHE_TTL = 300
+
+
+def _normalize_role_name(name: str | None) -> str:
+    text = unicodedata.normalize("NFKD", (name or "").strip().lower())
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
+
+
+def _discord_color_hex(color_int: Any) -> str:
+    try:
+        value = int(color_int or 0)
+    except (TypeError, ValueError):
+        return ""
+    if value <= 0:
+        return ""
+    return f"#{value:06x}"
 
 
 def normalize_bot_token(raw_token: str | None) -> str:
@@ -201,6 +219,166 @@ class DiscordGuildService:
             return None
 
     @staticmethod
+    def fetch_aod_guild_roles(force_refresh: bool = False) -> list[dict[str, Any]]:
+        """Fetches all non-@everyone roles of the internal Angels of Death Discord guild, sorted highest position first."""
+        token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+        guild_id = settings.DISCORD_AOD_GUILD_ID
+        if not token or not guild_id:
+            raise DiscordGuildError(
+                "DISCORD_BOT_TOKEN no está configurado para consultar los roles de Angels of Death."
+            )
+
+        if not force_refresh:
+            cached = cache.get(AOD_ROLES_CACHE_KEY)
+            if cached is not None:
+                return cached
+
+        try:
+            response = requests.get(
+                f"{DISCORD_API_BASE}/guilds/{guild_id}/roles",
+                headers=build_bot_headers(token),
+                timeout=10,
+            )
+        except requests.RequestException as exc:
+            raise DiscordGuildError(
+                f"No se pudo conectar con Discord para obtener los roles del servidor AOD: {exc}"
+            ) from exc
+
+        if not response.ok:
+            err_code, err_msg = _extract_discord_error(response)
+            raise DiscordGuildError(
+                f"Discord rechazó la consulta de roles (HTTP {response.status_code}"
+                f"{f', código {err_code}' if err_code else ''}: {err_msg or 'error desconocido'})."
+            )
+
+        raw_roles = response.json()
+        if not isinstance(raw_roles, list):
+            return []
+
+        roles: list[dict[str, Any]] = []
+        for raw in raw_roles:
+            if not isinstance(raw, dict):
+                continue
+            role_id = str(raw.get("id") or "").strip()
+            name = str(raw.get("name") or "").strip()
+            if not role_id or role_id == guild_id or name == "@everyone":
+                continue
+            roles.append(
+                {
+                    "id": role_id,
+                    "name": name,
+                    "position": int(raw.get("position") or 0),
+                    "color": _discord_color_hex(raw.get("color")),
+                    "managed": bool(raw.get("managed")),
+                }
+            )
+
+        roles.sort(key=lambda r: (-r["position"], r["name"].lower()))
+        cache.set(AOD_ROLES_CACHE_KEY, roles, AOD_MEMBERS_CACHE_TTL)
+        return roles
+
+    @staticmethod
+    def find_minimum_role(guild_roles: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Resolves the configured minimum role (default: Prospecto) inside the AOD Discord guild."""
+        if not guild_roles:
+            return None
+
+        explicit_id = str(getattr(settings, "DISCORD_AOD_MIN_ROLE_ID", "") or "").strip()
+        if explicit_id:
+            for role in guild_roles:
+                if role.get("id") == explicit_id:
+                    return role
+
+        target_raw = str(
+            getattr(settings, "DISCORD_AOD_MIN_ROLE_NAME", "prospecto") or "prospecto"
+        )
+        target = _normalize_role_name(target_raw)
+        if not target:
+            return None
+
+        aliases = [target]
+        if target == "prospecto":
+            aliases.append("prospect")
+
+        eligible = [r for r in guild_roles if not r.get("managed")]
+        exact_matches = [
+            r for r in eligible if _normalize_role_name(r.get("name")) in aliases
+        ]
+        if exact_matches:
+            return min(exact_matches, key=lambda r: int(r.get("position") or 0))
+
+        substring_matches = [
+            r
+            for r in eligible
+            if any(alias in _normalize_role_name(r.get("name")) for alias in aliases)
+        ]
+        if substring_matches:
+            return min(substring_matches, key=lambda r: int(r.get("position") or 0))
+        return None
+
+    @staticmethod
+    def evaluate_member_roles(
+        discord_user_id: str,
+        member_role_ids: list[str],
+        guild_roles: list[dict[str, Any]],
+        *,
+        is_aod_admin: bool = False,
+    ) -> dict[str, Any]:
+        """Evaluates a member's AOD Discord roles against the minimum required role (Prospecto)."""
+        role_id_set = {str(rid).strip() for rid in (member_role_ids or []) if str(rid).strip()}
+        role_map = {str(r.get("id")): r for r in (guild_roles or []) if r.get("id")}
+
+        member_roles = [
+            {
+                "id": str(role_map[rid]["id"]),
+                "name": str(role_map[rid]["name"]),
+                "position": int(role_map[rid].get("position") or 0),
+                "color": str(role_map[rid].get("color") or ""),
+            }
+            for rid in role_id_set
+            if rid in role_map and not role_map[rid].get("managed")
+        ]
+        member_roles.sort(key=lambda r: (-r["position"], r["name"].lower()))
+
+        highest_role_name = member_roles[0]["name"] if member_roles else ""
+        min_role = DiscordGuildService.find_minimum_role(guild_roles)
+        min_role_name = (
+            str(min_role["name"])
+            if min_role
+            else str(getattr(settings, "DISCORD_AOD_MIN_ROLE_NAME", "Prospecto") or "Prospecto")
+        )
+        allowed_role_ids = set(getattr(settings, "DISCORD_AOD_ALLOWED_ROLE_IDS", []) or [])
+
+        if is_aod_admin:
+            has_required_role = True
+            reason = "admin_override"
+        elif not member_roles:
+            has_required_role = False
+            reason = "no_aod_roles"
+        elif allowed_role_ids:
+            has_required_role = any(r["id"] in allowed_role_ids for r in member_roles)
+            reason = "allowed_role_match" if has_required_role else "role_below_minimum"
+        elif min_role is not None:
+            min_pos = int(min_role.get("position") or 0)
+            has_required_role = any(r["position"] >= min_pos for r in member_roles)
+            reason = "meets_minimum_role" if has_required_role else "role_below_minimum"
+        else:
+            # No role named 'Prospecto' exists yet on the server, so any real AOD role grants access
+            has_required_role = True
+            reason = "has_aod_role_fallback"
+
+        return {
+            "discord_id": str(discord_user_id),
+            "roles": member_roles,
+            "role_ids": [r["id"] for r in member_roles],
+            "highest_role_name": highest_role_name,
+            "has_required_role": has_required_role,
+            "min_role_name": min_role_name,
+            "min_role_position": int(min_role["position"]) if min_role else None,
+            "reason": reason,
+        }
+
+    @staticmethod
     def fetch_aod_guild_members(force_refresh: bool = False) -> list[dict[str, Any]]:
         token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
         if not token or not settings.DISCORD_AOD_GUILD_ID:
@@ -216,6 +394,14 @@ class DiscordGuildService:
         guild_id = settings.DISCORD_AOD_GUILD_ID
         headers = build_bot_headers(token)
         admin_ids = set(settings.DISCORD_ADMIN_USER_IDS)
+
+        try:
+            guild_roles = DiscordGuildService.fetch_aod_guild_roles(
+                force_refresh=force_refresh
+            )
+        except DiscordGuildError:
+            guild_roles = []
+
         members: list[dict[str, Any]] = []
         after: str | None = None
 
@@ -308,6 +494,20 @@ class DiscordGuildService:
                 server_nick = (raw.get("nick") or "").strip()
                 global_name = (user.get("global_name") or "").strip()
                 display = server_nick or global_name or username
+                raw_role_ids = [str(r) for r in (raw.get("roles") or []) if r]
+                is_admin = user_id in admin_ids
+
+                if guild_roles:
+                    role_eval = DiscordGuildService.evaluate_member_roles(
+                        user_id, raw_role_ids, guild_roles, is_aod_admin=is_admin
+                    )
+                else:
+                    role_eval = {
+                        "roles": [],
+                        "role_ids": raw_role_ids,
+                        "highest_role_name": "",
+                        "has_required_role": True if (is_admin or raw_role_ids) else True,
+                    }
 
                 members.append(
                     {
@@ -317,7 +517,12 @@ class DiscordGuildService:
                         "nickname": server_nick or global_name,
                         "display_nickname": display,
                         "avatar_url": DiscordOAuthService.build_avatar_url(user),
-                        "is_aod_admin": user_id in admin_ids,
+                        "is_aod_admin": is_admin,
+                        "discord_role_ids": role_eval["role_ids"],
+                        "discord_roles": role_eval["roles"],
+                        "highest_role_name": role_eval["highest_role_name"],
+                        "has_required_role": role_eval["has_required_role"],
+                        "_raw_role_ids": raw_role_ids,
                     }
                 )
 
@@ -335,7 +540,70 @@ class DiscordGuildService:
                         item["server_nick"],
                         AOD_MEMBERS_CACHE_TTL,
                     )
+                cache.set(
+                    f"{AOD_MEMBER_RECORD_CACHE_PREFIX}{item['discord_id']}",
+                    {
+                        "in_guild": True,
+                        "nick": item.get("server_nick", ""),
+                        "role_ids": item.get("_raw_role_ids", []),
+                    },
+                    AOD_MEMBERS_CACHE_TTL,
+                )
         return members
+
+    @staticmethod
+    def fetch_aod_member_record(
+        discord_user_id: str,
+        *,
+        force_refresh: bool = False,
+    ) -> dict[str, Any] | None:
+        """Fetches a single AOD guild member's server nickname and Discord role IDs."""
+        user_id = str(discord_user_id or "").strip()
+        token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
+        guild_id = settings.DISCORD_AOD_GUILD_ID
+        if not user_id or not token or not guild_id:
+            return None
+
+        cache_key = f"{AOD_MEMBER_RECORD_CACHE_PREFIX}{user_id}"
+        if not force_refresh:
+            cached_rec = cache.get(cache_key)
+            if cached_rec is not None:
+                return cached_rec
+            cached_members = cache.get(AOD_MEMBERS_CACHE_KEY)
+            if cached_members:
+                for item in cached_members:
+                    if str(item.get("discord_id")) == user_id:
+                        rec = {
+                            "in_guild": True,
+                            "nick": str(item.get("server_nick") or "").strip(),
+                            "role_ids": list(item.get("_raw_role_ids") or item.get("discord_role_ids") or []),
+                        }
+                        cache.set(cache_key, rec, AOD_MEMBERS_CACHE_TTL)
+                        return rec
+
+        try:
+            resp = requests.get(
+                f"{DISCORD_API_BASE}/guilds/{guild_id}/members/{user_id}",
+                headers=build_bot_headers(token),
+                timeout=8,
+            )
+            if resp.status_code == 404:
+                rec = {"in_guild": False, "nick": "", "role_ids": []}
+                cache.set(cache_key, rec, 60)
+                return rec
+            if not resp.ok:
+                return None
+            raw = resp.json() if resp.content else {}
+            if not isinstance(raw, dict):
+                return None
+            nick = str(raw.get("nick") or "").strip()
+            role_ids = [str(r) for r in (raw.get("roles") or []) if r]
+            rec = {"in_guild": True, "nick": nick, "role_ids": role_ids}
+            cache.set(cache_key, rec, AOD_MEMBERS_CACHE_TTL)
+            cache.set(f"discord:aod_member_nick:{user_id}", nick, AOD_MEMBERS_CACHE_TTL)
+            return rec
+        except (requests.RequestException, ValueError):
+            return None
 
     @staticmethod
     def fetch_aod_member_server_nick(
@@ -345,40 +613,16 @@ class DiscordGuildService:
     ) -> str:
         """Returns the member's server-specific nickname inside Angels of Death Discord (empty if none)."""
         user_id = str(discord_user_id or "").strip()
-        token = normalize_bot_token(settings.DISCORD_BOT_TOKEN)
-        guild_id = settings.DISCORD_AOD_GUILD_ID
-        if not user_id or not token or not guild_id:
-            return ""
-
-        per_user_key = f"discord:aod_member_nick:{user_id}"
-        if not force_refresh:
-            cached_nick = cache.get(per_user_key)
+        if not force_refresh and user_id:
+            cached_nick = cache.get(f"discord:aod_member_nick:{user_id}")
             if cached_nick is not None:
                 return str(cached_nick)
-            cached_members = cache.get(AOD_MEMBERS_CACHE_KEY)
-            if cached_members:
-                for item in cached_members:
-                    if str(item.get("discord_id")) == user_id:
-                        nick = str(item.get("server_nick") or "").strip()
-                        cache.set(per_user_key, nick, AOD_MEMBERS_CACHE_TTL)
-                        return nick
-
-        try:
-            resp = requests.get(
-                f"{DISCORD_API_BASE}/guilds/{guild_id}/members/{user_id}",
-                headers=build_bot_headers(token),
-                timeout=8,
-            )
-            if not resp.ok:
-                return ""
-            raw = resp.json() if resp.content else {}
-            if not isinstance(raw, dict):
-                return ""
-            nick = str(raw.get("nick") or "").strip()
-            cache.set(per_user_key, nick, AOD_MEMBERS_CACHE_TTL)
-            return nick
-        except (requests.RequestException, ValueError):
+        record = DiscordGuildService.fetch_aod_member_record(
+            user_id, force_refresh=force_refresh
+        )
+        if not record or not record.get("in_guild"):
             return ""
+        return str(record.get("nick") or "").strip()
 
     @staticmethod
     def diagnose_aod_bot() -> dict[str, Any]:
@@ -444,7 +688,7 @@ class DiscordGuildService:
         result["in_aod_guild"] = aod_guild_id in guild_ids
         result["in_nacion_rp_guild"] = nacion_guild_id in guild_ids
 
-        # Step 3: Attempt to fetch AOD guild members (tests Server Members Intent)
+        # Step 3: Attempt to fetch AOD guild members (tests Server Members Intent) & roles
         try:
             members = DiscordGuildService.fetch_aod_guild_members(force_refresh=True)
             result["members_intent_ok"] = True
@@ -452,6 +696,44 @@ class DiscordGuildService:
             result["sample_members"] = [m["display_nickname"] for m in members[:12]]
         except DiscordGuildError as exc:
             result["error"] = str(exc)
+
+        try:
+            guild_roles = DiscordGuildService.fetch_aod_guild_roles(force_refresh=False)
+            min_role = DiscordGuildService.find_minimum_role(guild_roles)
+            min_pos = int(min_role["position"]) if min_role else None
+            allowed_ids = set(getattr(settings, "DISCORD_AOD_ALLOWED_ROLE_IDS", []) or [])
+            visible_roles = [r for r in guild_roles if not r.get("managed")]
+            result["roles_count"] = len(visible_roles)
+            result["min_role_name"] = settings.DISCORD_AOD_MIN_ROLE_NAME
+            result["min_role_matched"] = (
+                {
+                    "id": min_role["id"],
+                    "name": min_role["name"],
+                    "position": min_role["position"],
+                    "color": min_role["color"],
+                }
+                if min_role
+                else None
+            )
+            result["roles"] = [
+                {
+                    "id": r["id"],
+                    "name": r["name"],
+                    "position": r["position"],
+                    "color": r["color"],
+                    "meets_minimum": (
+                        r["id"] in allowed_ids
+                        if allowed_ids
+                        else (r["position"] >= min_pos if min_pos is not None else True)
+                    ),
+                }
+                for r in visible_roles
+            ]
+        except DiscordGuildError:
+            result["roles_count"] = 0
+            result["min_role_name"] = settings.DISCORD_AOD_MIN_ROLE_NAME
+            result["min_role_matched"] = None
+            result["roles"] = []
 
         # Step 4: Inspect Bitácora and Historia channels
         channel_type_names = {

@@ -65,7 +65,7 @@ Abre `http://localhost:5173`. Mientras no cargues credenciales de Discord OAuth2
    DISCORD_REDIRECT_URI=http://localhost:8000/api/auth/discord/callback/
    DISCORD_AOD_GUILD_ID=1572216667205804065
    DISCORD_NACION_RP_GUILD_ID=1491970695306149898
-   DISCORD_ADMIN_USER_IDS=563180352911310853,1095390976446578829
+   DISCORD_ADMIN_USER_IDS=563180352911310853
    ```
 4. Reinicia Django y presiona **«Iniciar sesión con Discord»**.
 5. En producción, configura `DJANGO_DEBUG=False` y `ALLOW_DEV_AUTH=False`.

@@ -89,7 +89,7 @@ export function AuditLogView() {
             <ShieldCheck size={13} color="var(--emerald)" />
             Admins:{" "}
             <span className="mono" style={{ color: "var(--text-secondary)" }}>
-              {adminIds.join(" · ") || "563180352911310853 · 1095390976446578829"}
+              {adminIds.join(" · ") || "563180352911310853"}
             </span>
             · {total} eventos
           </p>

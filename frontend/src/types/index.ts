@@ -3,6 +3,16 @@ export interface AuthConfig {
   dev_auth_enabled: boolean;
   aod_guild_id: string;
   nacion_rp_guild_id: string;
+  require_aod_role?: boolean;
+  min_role_name?: string;
+}
+
+export interface DiscordRoleInfo {
+  id: string;
+  name: string;
+  position: number;
+  color: string;
+  meets_minimum?: boolean;
 }
 
 export interface DiscordProfile {
@@ -14,6 +24,10 @@ export interface DiscordProfile {
   is_aod_member: boolean;
   is_nacion_rp_member: boolean;
   is_aod_admin: boolean;
+  discord_role_ids?: string[];
+  discord_roles?: DiscordRoleInfo[];
+  highest_role_name?: string;
+  has_required_role?: boolean;
 }
 
 export interface MemberSummary {
@@ -23,6 +37,9 @@ export interface MemberSummary {
   display_nickname: string;
   avatar_url: string;
   is_aod_admin: boolean;
+  highest_role_name?: string;
+  discord_roles?: DiscordRoleInfo[];
+  has_required_role?: boolean;
 }
 
 export interface MemberDirectoryResponse {
@@ -44,6 +61,10 @@ export interface DiscordBotStatus {
   members_intent_ok: boolean;
   members_count: number;
   sample_members: string[];
+  roles_count?: number;
+  min_role_name?: string;
+  min_role_matched?: DiscordRoleInfo | null;
+  roles?: DiscordRoleInfo[];
   channels_check?: {
     label: string;
     channel_id: string;

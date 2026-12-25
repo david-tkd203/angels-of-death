@@ -113,9 +113,13 @@ export function LoginPage() {
             lineHeight: 1.7,
           }}
         >
-          Acceso exclusivo · AOD {config?.aod_guild_id || "1572216667205804065"}
+          Acceso exclusivo · Rol mínimo:{" "}
+          <strong style={{ color: "var(--text-secondary)", textTransform: "capitalize" }}>
+            {config?.min_role_name || "Prospecto"}
+          </strong>
           <br />
-          La Nación RP OD · {config?.nacion_rp_guild_id || "1491970695306149898"}
+          AOD {config?.aod_guild_id || "1572216667205804065"} · La Nación RP OD{" "}
+          {config?.nacion_rp_guild_id || "1491970695306149898"}
         </p>
 
         {config?.dev_auth_enabled && (

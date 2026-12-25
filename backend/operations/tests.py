@@ -379,6 +379,8 @@ class DiscordPublishingAndConfigTests(TestCase):
             is_aod_member=True,
             is_nacion_rp_member=True,
             is_aod_admin=False,
+            highest_role_name="Prospecto",
+            has_required_role=True,
         )
         self.client = APIClient()
 
@@ -711,6 +713,8 @@ class BusinessStoryTests(TestCase):
             nickname="Penumbra",
             is_aod_member=True,
             is_aod_admin=False,
+            highest_role_name="Prospecto",
+            has_required_role=True,
         )
         self.member_b = User.objects.create_user(username="discord_222222222222222222")
         DiscordProfile.objects.create(
@@ -720,6 +724,8 @@ class BusinessStoryTests(TestCase):
             nickname="Clona",
             is_aod_member=True,
             is_aod_admin=False,
+            highest_role_name="Full Patch",
+            has_required_role=True,
         )
         self.client = APIClient()
 

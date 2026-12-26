@@ -599,17 +599,18 @@ class DiscordPublishingAndConfigTests(TestCase):
         from .discord_publisher import resolve_aod_internal_channel
 
         expected = {
+            "Robo a Vehículo": "1572216669231775775",
             "Desguace": "1572216669231775775",
             "ZR": "1572216669231775776",
             "Tiendas (24/7)": "1572216669231775777",
             "Badulaque (24/7)": "1572216669231775777",
             "Licorería": "1572216669231775778",
-            "Ammu-Nation": "1572216669231775779",
+            "Robo a Casa": "1572216669231775779",
             "Banco Estado (Fleeca)": "1572216669231775780",
             "Joyería": "1572216669231775781",
             "Yate": "1572216669231775782",
-            "Pollería": "1572216669231775783",
-            "Lifeinvader": "1572216669231775784",
+            "Containers": "1572216669231775783",
+            "Bobcat": "1572216669231775784",
             "Banco Paleto": "1572216669382774815",
             "Banco Central": "1572216669382774816",
             "Secuestro PD": "1572216669382774817",

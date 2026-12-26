@@ -410,19 +410,19 @@ export interface InternalAodChannelRule {
 }
 
 export const AOD_INTERNAL_CHANNELS: InternalAodChannelRule[] = [
-  { label: "Desguace", channelId: "1572216669231775775", keywords: ["desguace"] },
+  { label: "Autos", channelId: "1572216669231775775", keywords: ["robo a vehiculo", "vehiculo", "auto", "desguace"] },
   { label: "ZR", channelId: "1572216669231775776", keywords: ["zr", "zona roja"] },
   { label: "Badulaque (24/7)", channelId: "1572216669231775777", keywords: ["badulaque", "24/7", "tienda"] },
-  { label: "Licorería", channelId: "1572216669231775778", keywords: ["licoreria"] },
-  { label: "Ammu-Nation", channelId: "1572216669231775779", keywords: ["ammu", "tienda de armas"] },
-  { label: "Fleeca", channelId: "1572216669231775780", keywords: ["fleeca", "banco estado"] },
+  { label: "Licorería", channelId: "1572216669231775778", keywords: ["licoreria", "licoleria"] },
+  { label: "Casas", channelId: "1572216669231775779", keywords: ["robo a casa", "casa"] },
+  { label: "Fleeca", channelId: "1572216669231775780", keywords: ["fleeca", "flecca", "banco estado"] },
   { label: "Joyería", channelId: "1572216669231775781", keywords: ["joyeria"] },
   { label: "Yate", channelId: "1572216669231775782", keywords: ["yate"] },
-  { label: "Pollería", channelId: "1572216669231775783", keywords: ["polleria"] },
-  { label: "Lifeinvader", channelId: "1572216669231775784", keywords: ["lifeinvader", "life invader"] },
+  { label: "Contenedores", channelId: "1572216669231775783", keywords: ["container", "contenedor"] },
+  { label: "Bobcat", channelId: "1572216669231775784", keywords: ["bobcat"] },
   { label: "Banco Paleto", channelId: "1572216669382774815", keywords: ["paleto"] },
   { label: "Banco Central", channelId: "1572216669382774816", keywords: ["banco central"] },
-  { label: "Secuestro PD", channelId: "1572216669382774817", keywords: ["secuestro pd", "secuestro policia", "secuestro"] },
+  { label: "Secuestros PD", channelId: "1572216669382774817", keywords: ["secuestro pd", "secuestro policia", "secuestro"] },
 ];
 
 function normalizeText(value: string): string {

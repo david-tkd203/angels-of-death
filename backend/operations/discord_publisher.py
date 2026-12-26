@@ -23,19 +23,19 @@ SNOWFLAKE_PATTERN = re.compile(r"^\d{15,22}$")
 
 # Internal Angels of Death (Guild 1572216667205804065) per-crime Bitácora channels
 AOD_INTERNAL_CRIME_CHANNELS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("Desguace", "1572216669231775775", ("desguace",)),
+    ("Autos", "1572216669231775775", ("robo a vehiculo", "vehiculo", "auto", "desguace")),
     ("ZR", "1572216669231775776", ("zr", "zona roja")),
     ("Badulaque (24/7)", "1572216669231775777", ("badulaque", "24/7", "tienda")),
-    ("Licorería", "1572216669231775778", ("licoreria",)),
-    ("Ammu-Nation", "1572216669231775779", ("ammu", "tienda de armas")),
-    ("Fleeca", "1572216669231775780", ("fleeca", "banco estado")),
+    ("Licorería", "1572216669231775778", ("licoreria", "licoleria")),
+    ("Casas", "1572216669231775779", ("robo a casa", "casa")),
+    ("Fleeca", "1572216669231775780", ("fleeca", "flecca", "banco estado")),
     ("Joyería", "1572216669231775781", ("joyeria",)),
     ("Yate", "1572216669231775782", ("yate",)),
-    ("Pollería", "1572216669231775783", ("polleria",)),
-    ("Lifeinvader", "1572216669231775784", ("lifeinvader", "life invader")),
+    ("Contenedores", "1572216669231775783", ("container", "contenedor")),
+    ("Bobcat", "1572216669231775784", ("bobcat",)),
     ("Banco Paleto", "1572216669382774815", ("paleto",)),
     ("Banco Central", "1572216669382774816", ("banco central",)),
-    ("Secuestro PD", "1572216669382774817", ("secuestro pd", "secuestro policia", "secuestro")),
+    ("Secuestros PD", "1572216669382774817", ("secuestro pd", "secuestro policia", "secuestro")),
 )
 
 

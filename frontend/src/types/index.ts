@@ -42,8 +42,15 @@ export interface MemberSummary {
   has_required_role?: boolean;
 }
 
+export interface GuildRoleSummary extends DiscordRoleInfo {
+  member_count?: number;
+}
+
 export interface MemberDirectoryResponse {
   members: MemberSummary[];
+  restricted_members?: MemberSummary[];
+  roles?: GuildRoleSummary[];
+  min_role_name?: string;
   source: "discord_guild" | "local_db";
   bot_configured: boolean;
   warning: string;

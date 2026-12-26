@@ -1325,3 +1325,19 @@ textarea {
 .rules-table tbody tr:hover {
   background: rgba(244, 237, 226, 0.025);
 }
+
+/* Members directory row */
+.member-directory-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.15fr) minmax(240px, 1.55fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 4px;
+}
+
+@media (max-width: 780px) {
+  .member-directory-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}

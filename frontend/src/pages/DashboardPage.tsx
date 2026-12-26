@@ -9,6 +9,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 
 import { authApi, operationsApi } from "../api/client";
@@ -24,6 +25,7 @@ import {
 import { HistoryView } from "../components/HistoryView";
 import { LiveOperationPanel } from "../components/LiveOperationPanel";
 import { LoadingModal } from "../components/LoadingModal";
+import { MembersView } from "../components/MembersView";
 import { NormativaView } from "../components/NormativaView";
 import { RetroactiveActModal } from "../components/RetroactiveActModal";
 import { StoryView } from "../components/StoryView";
@@ -37,13 +39,14 @@ import type {
   DiscordChannelConfig,
   DiscordChannelConfigPayload,
   FinishActPayload,
+  GuildRoleSummary,
   MemberSummary,
   OperationsStats,
   RetroactiveActPayload,
   StartActPayload,
 } from "../types";
 
-type TabKey = "operation" | "history" | "stories" | "normativa" | "discord" | "audit";
+type TabKey = "operation" | "history" | "stories" | "members" | "normativa" | "discord" | "audit";
 
 interface LoadingOverlayState {
   title: string;
@@ -64,6 +67,9 @@ export function DashboardPage() {
   const [channels, setChannels] = useState<DiscordChannelConfig[]>([]);
   const [stories, setStories] = useState<BusinessStory[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
+  const [restrictedMembers, setRestrictedMembers] = useState<MemberSummary[]>([]);
+  const [guildRoles, setGuildRoles] = useState<GuildRoleSummary[]>([]);
+  const [minRoleName, setMinRoleName] = useState("Prospecto");
   const [membersSource, setMembersSource] = useState<"discord_guild" | "local_db">("local_db");
   const [membersWarning, setMembersWarning] = useState("");
   const [showFinishModal, setShowFinishModal] = useState(false);
@@ -96,6 +102,9 @@ export function DashboardPage() {
       setChannels(chRes);
       setStories(storyRes);
       setMembers(memRes.members);
+      setRestrictedMembers(memRes.restricted_members || []);
+      setGuildRoles(memRes.roles || []);
+      setMinRoleName(memRes.min_role_name || "Prospecto");
       setMembersSource(memRes.source);
       setMembersWarning(memRes.warning);
     } finally {
@@ -111,6 +120,9 @@ export function DashboardPage() {
     try {
       const memRes = await authApi.getMembers(true);
       setMembers(memRes.members);
+      setRestrictedMembers(memRes.restricted_members || []);
+      setGuildRoles(memRes.roles || []);
+      setMinRoleName(memRes.min_role_name || "Prospecto");
       setMembersSource(memRes.source);
       setMembersWarning(memRes.warning);
     } finally {
@@ -654,6 +666,14 @@ export function DashboardPage() {
             </button>
             <button
               type="button"
+              className={`nav-tab ${tab === "members" ? "active" : ""}`}
+              onClick={() => setTab("members")}
+            >
+              <Users size={14} />
+              Integrantes ({members.length})
+            </button>
+            <button
+              type="button"
               className={`nav-tab ${tab === "normativa" ? "active" : ""}`}
               onClick={() => setTab("normativa")}
             >
@@ -822,6 +842,18 @@ export function DashboardPage() {
                 onDeleteStory={handleDeleteStory}
                 onDeleteStoryImage={handleDeleteStoryImage}
                 onPublishStoryDiscord={handlePublishStoryDiscord}
+              />
+            )}
+
+            {tab === "members" && (
+              <MembersView
+                members={members}
+                restrictedMembers={restrictedMembers}
+                roles={guildRoles}
+                minRoleName={minRoleName}
+                source={membersSource}
+                warning={membersWarning}
+                onRefreshMembers={handleRefreshMembers}
               />
             )}
 

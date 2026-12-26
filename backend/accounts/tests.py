@@ -335,6 +335,11 @@ class DiscordAuthTests(TestCase):
         self.assertIn("333444555666777888", ids)
         self.assertNotIn("444555666777888999", ids)  # Roleless visitor excluded
         self.assertNotIn("999888777666555444", ids)
+        restricted_ids = [m["discord_id"] for m in res.data["restricted_members"]]
+        self.assertIn("444555666777888999", restricted_ids)
+        role_names = [r["name"] for r in res.data["roles"]]
+        self.assertIn("Presidente", role_names)
+        self.assertIn("Prospecto", role_names)
         # Server nickname & highest role from Angels of Death Discord
         leader_entry = next(
             m for m in res.data["members"] if m["discord_id"] == "563180352911310853"

@@ -560,20 +560,43 @@ class MemberDirectoryView(APIView):
                 guild_members = DiscordGuildService.fetch_aod_guild_members(
                     force_refresh=force_refresh
                 )
+                try:
+                    raw_guild_roles = DiscordGuildService.fetch_aod_guild_roles(
+                        force_refresh=False
+                    )
+                except DiscordGuildError:
+                    raw_guild_roles = []
+
+                min_role = DiscordGuildService.find_minimum_role(raw_guild_roles)
+                min_pos = int(min_role["position"]) if min_role else None
+                allowed_ids = set(
+                    getattr(settings, "DISCORD_AOD_ALLOWED_ROLE_IDS", []) or []
+                )
+                role_counts: dict[str, int] = {}
+
                 merged: dict[str, dict] = {}
+                restricted: list[dict] = []
                 for member in guild_members:
-                    # Hide roleless visitors from the AOD operational roster when roles were verified
+                    clean_member = {
+                        k: v
+                        for k, v in member.items()
+                        if k not in ("server_nick", "_raw_role_ids")
+                    }
+                    for r in clean_member.get("discord_roles") or []:
+                        rid = str(r.get("id") or "")
+                        if rid:
+                            role_counts[rid] = role_counts.get(rid, 0) + 1
+
+                    # Separate visitors without minimum role from the operational AOD roster
                     if (
                         settings.DISCORD_AOD_REQUIRE_ROLE
                         and member.get("has_required_role") is False
                         and not member.get("is_aod_admin")
                     ):
+                        restricted.append(clean_member)
                         continue
-                    merged[member["discord_id"]] = {
-                        k: v
-                        for k, v in member.items()
-                        if k not in ("server_nick", "_raw_role_ids")
-                    }
+
+                    merged[member["discord_id"]] = clean_member
                     # Keep local DB profile nickname & roles synced with AOD Discord server
                     server_nick = (member.get("server_nick") or "").strip()
                     if member["discord_id"] in local_map:
@@ -599,9 +622,35 @@ class MemberDirectoryView(APIView):
                     merged.values(),
                     key=lambda m: str(m.get("display_nickname", "")).lower(),
                 )
+                restricted.sort(
+                    key=lambda m: str(m.get("display_nickname", "")).lower()
+                )
+                visible_roles = [
+                    {
+                        "id": r["id"],
+                        "name": r["name"],
+                        "position": r["position"],
+                        "color": r["color"],
+                        "meets_minimum": (
+                            r["id"] in allowed_ids
+                            if allowed_ids
+                            else (r["position"] >= min_pos if min_pos is not None else True)
+                        ),
+                        "member_count": role_counts.get(r["id"], 0),
+                    }
+                    for r in raw_guild_roles
+                    if not r.get("managed")
+                ]
                 return Response(
                     {
                         "members": sorted_members,
+                        "restricted_members": restricted,
+                        "roles": visible_roles,
+                        "min_role_name": (
+                            min_role["name"]
+                            if min_role
+                            else settings.DISCORD_AOD_MIN_ROLE_NAME
+                        ),
                         "source": "discord_guild",
                         "bot_configured": True,
                         "warning": "",
@@ -622,6 +671,9 @@ class MemberDirectoryView(APIView):
         return Response(
             {
                 "members": sorted_local,
+                "restricted_members": [],
+                "roles": [],
+                "min_role_name": settings.DISCORD_AOD_MIN_ROLE_NAME,
                 "source": source,
                 "bot_configured": bot_configured,
                 "warning": warning,

@@ -886,3 +886,76 @@ class BusinessStoryTests(TestCase):
             )
         self.assertEqual(pub_bitacora.status_code, 200)
         self.assertIn("1509715831066722544", mock_post.call_args.args[0])
+
+    def test_sensitive_fields_are_encrypted_at_rest_in_database(self):
+        from django.db import connection
+        from .models import BusinessStory
+
+        self.client.force_authenticate(user=self.admin_user)
+        webhook_secret = "https://discord.com/api/webhooks/123456789012345678/super-secret-token"
+        cfg = DiscordChannelConfig.objects.create(
+            name="Canal Cifrado",
+            server_type=DiscordChannelConfig.ServerType.AOD_INTERNAL,
+            delivery_mode=DiscordChannelConfig.DeliveryMode.WEBHOOK,
+            webhook_url=webhook_secret,
+        )
+        story = BusinessStory.objects.create(
+            created_by=self.admin_user,
+            member_nickname="Azazel",
+            contact_name="Contacto X",
+            contact_phone="555-0199",
+            items_summary="Armas largas",
+            story_text="Trato confidencial en el puerto.",
+        )
+
+        # Raw SQL must contain Fernet ciphertext, never plaintext
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT webhook_url FROM operations_discordchannelconfig WHERE id = %s",
+                [cfg.pk],
+            )
+            raw_webhook = cursor.fetchone()[0]
+            cursor.execute(
+                "SELECT contact_phone, story_text FROM operations_businessstory WHERE id = %s",
+                [story.pk],
+            )
+            raw_phone, raw_story = cursor.fetchone()
+
+        self.assertTrue(raw_webhook.startswith("enc::v1::"))
+        self.assertNotIn("super-secret-token", raw_webhook)
+        self.assertTrue(raw_phone.startswith("enc::v1::"))
+        self.assertNotIn("555-0199", raw_phone)
+        self.assertTrue(raw_story.startswith("enc::v1::"))
+        self.assertNotIn("Trato confidencial", raw_story)
+
+        # ORM transparently decrypts the values
+        cfg.refresh_from_db()
+        story.refresh_from_db()
+        self.assertEqual(cfg.webhook_url, webhook_secret)
+        self.assertEqual(story.contact_phone, "555-0199")
+        self.assertEqual(story.story_text, "Trato confidencial en el puerto.")
+
+    def test_invalid_or_spoofed_image_upload_is_rejected(self):
+        self.client.force_authenticate(user=self.member_a)
+        create_res = self.client.post(
+            reverse("story-list"),
+            {
+                "contact_name": "Test",
+                "deal_type": "VENTA",
+                "items_summary": "Item",
+                "story_text": "Relato válido.",
+            },
+            format="json",
+        )
+        story_id = create_res.data["id"]
+        fake_img = SimpleUploadedFile(
+            "malicious.png",
+            b"<script>alert('xss')</script>",
+            content_type="image/png",
+        )
+        res = self.client.post(
+            reverse("story-image-upload", args=[story_id]),
+            {"image": fake_img},
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, 400)

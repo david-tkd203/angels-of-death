@@ -253,9 +253,9 @@ class DiscordAuthTests(TestCase):
         self.assertFalse(profile.user.is_staff)
 
     def test_unauthenticated_requests_are_rejected(self):
-        self.assertEqual(self.client.get(reverse("auth-me")).status_code, 403)
-        self.assertEqual(self.client.patch(reverse("auth-me"), {"nickname": "X"}).status_code, 403)
-        self.assertEqual(self.client.get(reverse("auth-members")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("auth-me")).status_code, 401)
+        self.assertEqual(self.client.patch(reverse("auth-me"), {"nickname": "X"}).status_code, 401)
+        self.assertEqual(self.client.get(reverse("auth-members")).status_code, 401)
 
     @patch("accounts.services.requests.get")
     @override_settings(
@@ -651,8 +651,64 @@ class DiscordAuthTests(TestCase):
         self.assertEqual(me_res.status_code, 403)
         self.assertEqual(me_res.data["code"], "missing_aod_role")
 
-        # Subsequent authenticated calls are also rejected (user logged out)
-        self.assertEqual(self.client.get(reverse("auth-members")).status_code, 403)
+        # Subsequent authenticated calls are also rejected (user logged out & JWT cleared)
+        self.assertIn(self.client.get(reverse("auth-members")).status_code, (401, 403))
+
+    @override_settings(DEBUG=True, ALLOW_DEV_AUTH=True)
+    def test_jwt_httponly_cookies_rotation_blacklist_and_security_headers(self):
+        login_res = self.client.post(
+            reverse("dev-login"),
+            {"nickname": "Azazel", "discord_id": "563180352911310853"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertIn("aod_access_token", login_res.cookies)
+        self.assertIn("aod_refresh_token", login_res.cookies)
+        self.assertTrue(login_res.cookies["aod_access_token"]["httponly"])
+        self.assertTrue(login_res.cookies["aod_refresh_token"]["httponly"])
+        self.assertEqual(login_res.cookies["aod_refresh_token"]["path"], "/api/auth/")
+        # Security headers present on /api/ responses
+        self.assertEqual(login_res["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(login_res["X-Frame-Options"], "DENY")
+        self.assertIn("no-store", login_res["Cache-Control"])
+        self.assertIn("Permissions-Policy", login_res)
+
+        first_access = login_res.cookies["aod_access_token"].value
+        first_refresh = login_res.cookies["aod_refresh_token"].value
+
+        # Bearer JWT authentication works independently without session cookies
+        bearer_client = APIClient()
+        bearer_res = bearer_client.get(
+            reverse("auth-me"),
+            HTTP_AUTHORIZATION=f"Bearer {first_access}",
+        )
+        self.assertEqual(bearer_res.status_code, 200)
+        self.assertEqual(bearer_res.data["discord_id"], "563180352911310853")
+
+        # Refresh rotates token and blacklists the old refresh token
+        refresh_res = self.client.post(reverse("token-refresh"))
+        self.assertEqual(refresh_res.status_code, 200)
+        new_refresh = refresh_res.cookies["aod_refresh_token"].value
+        self.assertNotEqual(new_refresh, first_refresh)
+
+        # Replaying the old refresh token MUST fail (blacklisted)
+        replay_client = APIClient()
+        replay_res = replay_client.post(
+            reverse("token-refresh"),
+            {"refresh": first_refresh},
+            format="json",
+        )
+        self.assertEqual(replay_res.status_code, 401)
+
+        # Logout blacklists the current refresh token and clears cookies
+        logout_res = self.client.post(reverse("auth-logout"))
+        self.assertEqual(logout_res.status_code, 200)
+        replay_after_logout = replay_client.post(
+            reverse("token-refresh"),
+            {"refresh": new_refresh},
+            format="json",
+        )
+        self.assertEqual(replay_after_logout.status_code, 401)
 
     @override_settings(DEBUG=True, ALLOW_DEV_AUTH=True)
     def test_non_admin_member_cannot_access_audit_logs(self):

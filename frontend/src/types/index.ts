@@ -260,9 +260,23 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export interface SecurityStatusSummary {
+  jwt_httponly_rotation: boolean;
+  jwt_access_minutes: number;
+  jwt_refresh_days: number;
+  dedicated_jwt_key: boolean;
+  field_encryption_active: boolean;
+  dedicated_encryption_key: boolean;
+  rate_limiting_active: boolean;
+  https_cookies: boolean;
+  ssl_redirect: boolean;
+  hsts_seconds: number;
+}
+
 export interface AuditLogResponse {
   admin_ids: string[];
   total: number;
+  security_status?: SecurityStatusSummary;
   logs: AuditLogEntry[];
 }
 

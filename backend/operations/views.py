@@ -442,6 +442,7 @@ class FinishCriminalActView(APIView):
 
 class PublishActDiscordView(APIView):
     permission_classes = [IsAODMember]
+    throttle_scope = "discord_publish"
 
     def post(self, request, act_id: int):
         act = get_object_or_404(
@@ -649,6 +650,7 @@ class DiscordChannelConfigDetailView(APIView):
 
 class DiscordChannelTestView(APIView):
     permission_classes = [IsAODAdmin]
+    throttle_scope = "discord_publish"
 
     def post(self, request, pk: int):
         config = get_object_or_404(DiscordChannelConfig, pk=pk)
@@ -853,6 +855,7 @@ class BusinessStoryImageDeleteView(APIView):
 
 class PublishBusinessStoryDiscordView(APIView):
     permission_classes = [IsAODMember]
+    throttle_scope = "discord_publish"
 
     def post(self, request, story_id: int):
         story = get_object_or_404(

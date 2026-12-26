@@ -3,6 +3,8 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
 
+from config.encryption import EncryptedCharField, EncryptedTextField, EncryptedURLField
+
 
 class DiscordChannelConfig(models.Model):
     class ServerType(models.TextChoices):
@@ -30,7 +32,7 @@ class DiscordChannelConfig(models.Model):
         choices=DeliveryMode.choices,
         default=DeliveryMode.WEBHOOK,
     )
-    webhook_url = models.URLField(max_length=500, blank=True)
+    webhook_url = EncryptedURLField(blank=True)
     channel_id = models.CharField(max_length=32, blank=True)
     is_default = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
@@ -215,7 +217,7 @@ class BusinessStory(models.Model):
     )
     member_nickname = models.CharField(max_length=120)
     contact_name = models.CharField(max_length=140)
-    contact_phone = models.CharField(max_length=40, blank=True, default="")
+    contact_phone = EncryptedCharField(blank=True, default="")
     contact_affiliation = models.CharField(max_length=120, blank=True, default="")
     deal_type = models.CharField(
         max_length=20,
@@ -224,7 +226,7 @@ class BusinessStory(models.Model):
     )
     items_summary = models.TextField()
     approx_amount = models.CharField(max_length=100, blank=True, default="")
-    story_text = models.TextField()
+    story_text = EncryptedTextField()
     trust_level = models.CharField(
         max_length=20,
         choices=TrustLevel.choices,

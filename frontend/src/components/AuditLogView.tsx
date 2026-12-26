@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, RefreshCw, Search, ShieldCheck } from "lucide-react";
 
 import { authApi } from "../api/client";
-import type { AuditLogEntry } from "../types";
+import type { AuditLogEntry, SecurityStatusSummary } from "../types";
 import { formatDateTime } from "../utils/formatters";
 
 type CategoryFilter = "" | "operations" | "discord" | "auth";
@@ -30,6 +30,7 @@ function actionBadgeClass(action: string): string {
 export function AuditLogView() {
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
   const [adminIds, setAdminIds] = useState<string[]>([]);
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatusSummary | null>(null);
   const [total, setTotal] = useState(0);
   const [category, setCategory] = useState<CategoryFilter>("");
   const [search, setSearch] = useState("");
@@ -46,6 +47,7 @@ export function AuditLogView() {
       });
       setLogs(res.logs);
       setAdminIds(res.admin_ids);
+      setSecurityStatus(res.security_status || null);
       setTotal(res.total);
     } catch (err) {
       setError(
@@ -117,6 +119,43 @@ export function AuditLogView() {
           </button>
         </div>
       </div>
+
+      {securityStatus && (
+        <div className="section-block" style={{ paddingTop: 14, paddingBottom: 14 }}>
+          <div className="spec-strip mono" style={{ fontSize: 11.5 }}>
+            <span>
+              JWT HttpOnly + Rotación:{" "}
+              <strong style={{ color: "var(--emerald)" }}>
+                Activo ({securityStatus.jwt_access_minutes}m / {securityStatus.jwt_refresh_days}d)
+              </strong>
+            </span>
+            <span>
+              Encriptación BD (Fernet AES):{" "}
+              <strong style={{ color: securityStatus.dedicated_encryption_key ? "var(--emerald)" : "var(--amber)" }}>
+                {securityStatus.dedicated_encryption_key ? "Activa (clave .env)" : "Activa (derivada)"}
+              </strong>
+            </span>
+            <span>
+              Firma JWT:{" "}
+              <strong style={{ color: securityStatus.dedicated_jwt_key ? "var(--emerald)" : "var(--amber)" }}>
+                {securityStatus.dedicated_jwt_key ? "Clave dedicada" : "Derivada"}
+              </strong>
+            </span>
+            <span>
+              Rate Limiting:{" "}
+              <strong style={{ color: securityStatus.rate_limiting_active ? "var(--emerald)" : "var(--amber)" }}>
+                {securityStatus.rate_limiting_active ? "Activo" : "Inactivo"}
+              </strong>
+            </span>
+            <span>
+              Cookies Secure:{" "}
+              <strong style={{ color: securityStatus.https_cookies ? "var(--emerald)" : "var(--text-secondary)" }}>
+                {securityStatus.https_cookies ? "HTTPS" : "HTTP"}
+              </strong>
+            </span>
+          </div>
+        </div>
+      )}
 
       <div className="section-block">
         <div

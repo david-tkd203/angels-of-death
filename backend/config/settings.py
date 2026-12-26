@@ -1,15 +1,47 @@
+import logging
 import os
+import sys
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.getenv(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-aod-local-dev-key-change-in-production",
-)
-DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+logger = logging.getLogger(__name__)
+IS_TESTING = "test" in sys.argv
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError:
+        return default
+
+
+DEFAULT_DEV_SECRET_KEY = "django-insecure-aod-local-dev-key-change-in-production"
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", DEFAULT_DEV_SECRET_KEY).strip() or DEFAULT_DEV_SECRET_KEY
+DEBUG = _env_bool("DJANGO_DEBUG", True)
+
+if not DEBUG and not IS_TESTING and SECRET_KEY in (
+    DEFAULT_DEV_SECRET_KEY,
+    "change-me-in-production",
+    "change-me-to-a-long-random-secret-key",
+):
+    logger.warning(
+        "SECURITY WARNING: DJANGO_SECRET_KEY is using a placeholder value in production. "
+        "Set a strong 64-character random DJANGO_SECRET_KEY in your .env!"
+    )
 ALLOWED_HOSTS = [
     h.strip()
     for h in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
@@ -28,6 +60,8 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
     "accounts",
     "operations",
 ]
@@ -35,6 +69,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "config.security.SecurityHeadersMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -113,30 +148,91 @@ CSRF_TRUSTED_ORIGINS = (
 SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax").strip() or "Lax"
 CSRF_COOKIE_SAMESITE = os.getenv("CSRF_COOKIE_SAMESITE", "Lax").strip() or "Lax"
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SECURE = os.getenv(
-    "SESSION_COOKIE_SECURE",
-    "False" if DEBUG else "True",
-).lower() in ("1", "true", "yes")
-CSRF_COOKIE_SECURE = os.getenv(
-    "CSRF_COOKIE_SECURE",
-    "False" if DEBUG else "True",
-).lower() in ("1", "true", "yes")
+SESSION_COOKIE_AGE = _env_int("SESSION_COOKIE_AGE", 43200)  # 12 hours
+SESSION_EXPIRE_AT_BROWSER_CLOSE = _env_bool("SESSION_EXPIRE_AT_BROWSER_CLOSE", False)
+SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", not DEBUG)
+CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", not DEBUG)
 
-if os.getenv("USE_X_FORWARDED_PROTO", "False" if DEBUG else "True").lower() in (
-    "1",
-    "true",
-    "yes",
-):
+# HTTP & Transport Security (env-driven so HTTP sslip.io and HTTPS custom domains both work cleanly)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "same-origin").strip() or "same-origin"
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
+SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", False)
+SECURE_HSTS_SECONDS = _env_int("SECURE_HSTS_SECONDS", 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
+SECURE_HSTS_PRELOAD = _env_bool("SECURE_HSTS_PRELOAD", False)
+
+MAX_IMAGE_UPLOAD_MB = _env_int("MAX_IMAGE_UPLOAD_MB", 10)
+DATA_UPLOAD_MAX_MEMORY_SIZE = _env_int(
+    "MAX_UPLOAD_SIZE_BYTES", (MAX_IMAGE_UPLOAD_MB + 2) * 1024 * 1024
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE = DATA_UPLOAD_MAX_MEMORY_SIZE
+
+if _env_bool("USE_X_FORWARDED_PROTO", not DEBUG):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Field-Level Encryption at Rest (Fernet AES-128-CBC + HMAC-SHA256)
+FIELD_ENCRYPTION_KEY = os.getenv("FIELD_ENCRYPTION_KEY", "").strip()
+FIELD_ENCRYPTION_PREVIOUS_KEYS = [
+    k.strip()
+    for k in os.getenv("FIELD_ENCRYPTION_PREVIOUS_KEYS", "").split(",")
+    if k.strip()
+]
+
+# JWT Authentication (HttpOnly Cookies + Rotating Refresh Tokens + Blacklist)
+JWT_SIGNING_KEY = os.getenv("JWT_SIGNING_KEY", "").strip() or SECRET_KEY
+JWT_ACCESS_TOKEN_MINUTES = _env_int("JWT_ACCESS_TOKEN_MINUTES", 15)
+JWT_REFRESH_TOKEN_DAYS = _env_int("JWT_REFRESH_TOKEN_DAYS", 7)
+JWT_ACCESS_COOKIE_NAME = os.getenv("JWT_ACCESS_COOKIE_NAME", "aod_access_token").strip() or "aod_access_token"
+JWT_REFRESH_COOKIE_NAME = os.getenv("JWT_REFRESH_COOKIE_NAME", "aod_refresh_token").strip() or "aod_refresh_token"
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=JWT_ACCESS_TOKEN_MINUTES),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=JWT_REFRESH_TOKEN_DAYS),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
+    "ALGORITHM": "HS256",
+    "SIGNING_KEY": JWT_SIGNING_KEY,
+    "ISSUER": "aod-platform",
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "user_id",
+}
+
+API_THROTTLE_ENABLED = _env_bool("API_THROTTLE_ENABLED", not IS_TESTING)
+_throttle_classes = (
+    [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
+    ]
+    if API_THROTTLE_ENABLED
+    else []
+)
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
+        "accounts.authentication.CookieJWTAuthentication",
+        "accounts.authentication.SafeSessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_CLASSES": _throttle_classes,
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": os.getenv("API_THROTTLE_ANON", "60/min").strip() or "60/min",
+        "user": os.getenv("API_THROTTLE_USER", "180/min").strip() or "180/min",
+        "auth_login": os.getenv("API_THROTTLE_AUTH", "20/min").strip() or "20/min",
+        "discord_publish": os.getenv("API_THROTTLE_DISCORD_PUBLISH", "20/min").strip() or "20/min",
+    },
 }
+
+if not DEBUG and not IS_TESTING:
+    REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = [
+        "rest_framework.renderers.JSONRenderer",
+    ]
 
 # Discord OAuth2 & Organization settings (La Nacion Roleplay / Angels of Death)
 DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "").strip()

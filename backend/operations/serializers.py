@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from config.security import validate_uploaded_image
 from .discord_publisher import is_valid_discord_snowflake, is_valid_discord_webhook_url
 from .models import (
     ActEvidenceImage,
@@ -36,6 +37,10 @@ class ActEvidenceImageSerializer(serializers.ModelSerializer):
         model = ActEvidenceImage
         fields = ["id", "image", "image_url", "caption", "uploaded_at"]
         read_only_fields = ["id", "image_url", "uploaded_at"]
+
+    def validate_image(self, value):
+        validate_uploaded_image(value)
+        return value
 
     def get_image_url(self, obj: ActEvidenceImage) -> str:
         if not obj.image:
@@ -383,6 +388,10 @@ class BusinessStoryImageSerializer(serializers.ModelSerializer):
         model = BusinessStoryImage
         fields = ["id", "image", "image_url", "caption", "uploaded_at"]
         read_only_fields = ["id", "image_url", "uploaded_at"]
+
+    def validate_image(self, value):
+        validate_uploaded_image(value)
+        return value
 
     def get_image_url(self, obj: BusinessStoryImage) -> str:
         if not obj.image:

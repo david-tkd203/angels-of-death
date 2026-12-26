@@ -11,8 +11,15 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .audit import record_audit
+from .authentication import (
+    blacklist_refresh_cookie,
+    clear_jwt_cookies,
+    issue_jwt_cookies,
+)
 from .models import AuditLog, DiscordProfile
 from .permissions import IsAODAdmin, IsAODMember, sync_profile_admin_status
 from .serializers import (
@@ -132,6 +139,7 @@ class AuthConfigView(APIView):
 
 class DiscordLoginView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "auth_login"
 
     def get(self, request):
         if not DiscordOAuthService.is_configured():
@@ -152,6 +160,7 @@ class DiscordLoginView(APIView):
 
 class DiscordCallbackView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "auth_login"
 
     def get(self, request):
         error = request.GET.get("error")
@@ -328,7 +337,9 @@ class DiscordCallbackView(APIView):
                 "roles": [r.get("name") for r in (profile.discord_roles or [])],
             },
         )
-        return redirect(f"{settings.FRONTEND_URL}/")
+        response = redirect(f"{settings.FRONTEND_URL}/")
+        issue_jwt_cookies(response, user, profile)
+        return response
 
     @staticmethod
     def _redirect_error(code: str):
@@ -340,6 +351,7 @@ class DevLoginView(APIView):
     """Local development login gated behind ALLOW_DEV_AUTH=True."""
 
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "auth_login"
 
     def post(self, request):
         if not (settings.DEBUG and settings.ALLOW_DEV_AUTH):
@@ -387,7 +399,9 @@ class DevLoginView(APIView):
         profile.nickname = nickname
         profile.save(update_fields=["nickname"])
         login(request, user)
-        return Response(DiscordProfileSerializer(profile).data)
+        response = Response(DiscordProfileSerializer(profile).data)
+        issue_jwt_cookies(response, user, profile)
+        return response
 
 
 class CurrentUserView(APIView):
@@ -426,14 +440,17 @@ class CurrentUserView(APIView):
                         request=request,
                         target_type="auth",
                     )
+                    blacklist_refresh_cookie(request)
                     logout(request)
-                    return Response(
+                    resp = Response(
                         {
                             "detail": "Acceso revocado: su cuenta ya no pertenece al servidor de Angels of Death (AOD).",
                             "code": "not_aod_member",
                         },
                         status=status.HTTP_403_FORBIDDEN,
                     )
+                    clear_jwt_cookies(resp)
+                    return resp
 
                 if record.get("in_guild"):
                     server_nick = str(record.get("nick") or "").strip()
@@ -487,14 +504,17 @@ class CurrentUserView(APIView):
                             "roles": [r.get("name") for r in (profile.discord_roles or [])]
                         },
                     )
+                    blacklist_refresh_cookie(request)
                     logout(request)
-                    return Response(
+                    resp = Response(
                         {
                             "detail": "Acceso revocado: necesita al menos el rol «Prospecto» en el Discord de Angels of Death (AOD).",
                             "code": "missing_aod_role",
                         },
                         status=status.HTTP_403_FORBIDDEN,
                     )
+                    clear_jwt_cookies(resp)
+                    return resp
         return Response(DiscordProfileSerializer(profile).data)
 
     def patch(self, request):
@@ -521,6 +541,56 @@ class CurrentUserView(APIView):
         return Response(serializer.data)
 
 
+class JWTRefreshView(APIView):
+    """Rotates the HttpOnly JWT refresh token (blacklisting the old one) and issues a new short-lived access token."""
+
+    permission_classes = [permissions.AllowAny]
+    throttle_scope = "auth_login"
+
+    def post(self, request):
+        raw_refresh = (
+            request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME)
+            or str(request.data.get("refresh") or "").strip()
+        )
+        if not raw_refresh:
+            resp = Response(
+                {"detail": "No se encontró token de actualización."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+            clear_jwt_cookies(resp)
+            return resp
+
+        try:
+            old_refresh = RefreshToken(raw_refresh)
+            user_id = old_refresh.get(settings.SIMPLE_JWT["USER_ID_CLAIM"])
+            user = User.objects.filter(pk=user_id, is_active=True).first()
+            if not user:
+                raise TokenError("Usuario inactivo o inexistente.")
+
+            profile = getattr(user, "discord_profile", None)
+            if profile is not None:
+                is_admin = sync_profile_admin_status(profile)
+                if not is_admin:
+                    if not profile.is_aod_member:
+                        raise TokenError("El usuario ya no pertenece a AOD.")
+                    if settings.DISCORD_AOD_REQUIRE_ROLE and not profile.has_required_role:
+                        raise TokenError("El usuario ya no cuenta con el rol mínimo requerido.")
+
+            # Blacklist old refresh token (rotation protection against token replay)
+            old_refresh.blacklist()
+        except TokenError:
+            resp = Response(
+                {"detail": "Sesión expirada o revocada. Inicie sesión nuevamente."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+            clear_jwt_cookies(resp)
+            return resp
+
+        response = Response({"detail": "Token actualizado correctamente."})
+        issue_jwt_cookies(response, user, getattr(user, "discord_profile", None))
+        return response
+
+
 class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -528,12 +598,15 @@ class LogoutView(APIView):
         if request.user and request.user.is_authenticated:
             record_audit(
                 action="AUTH_LOGOUT",
-                summary="Cierre de sesión.",
+                summary="Cierre de sesión (JWT revocado).",
                 request=request,
                 target_type="auth",
             )
+        blacklist_refresh_cookie(request)
         logout(request)
-        return Response({"detail": "Sesión cerrada correctamente."})
+        response = Response({"detail": "Sesión cerrada correctamente."})
+        clear_jwt_cookies(response)
+        return response
 
 
 class MemberDirectoryView(APIView):
@@ -727,6 +800,20 @@ class AuditLogListView(APIView):
             {
                 "admin_ids": settings.DISCORD_ADMIN_USER_IDS,
                 "total": queryset.count(),
+                "security_status": {
+                    "jwt_httponly_rotation": True,
+                    "jwt_access_minutes": settings.JWT_ACCESS_TOKEN_MINUTES,
+                    "jwt_refresh_days": settings.JWT_REFRESH_TOKEN_DAYS,
+                    "dedicated_jwt_key": bool(
+                        settings.JWT_SIGNING_KEY and settings.JWT_SIGNING_KEY != settings.SECRET_KEY
+                    ),
+                    "field_encryption_active": True,
+                    "dedicated_encryption_key": bool(settings.FIELD_ENCRYPTION_KEY),
+                    "rate_limiting_active": bool(settings.API_THROTTLE_ENABLED),
+                    "https_cookies": bool(settings.SESSION_COOKIE_SECURE),
+                    "ssl_redirect": bool(settings.SECURE_SSL_REDIRECT),
+                    "hsts_seconds": int(settings.SECURE_HSTS_SECONDS),
+                },
                 "logs": AuditLogSerializer(queryset[:200], many=True).data,
             }
         )

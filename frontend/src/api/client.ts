@@ -50,7 +50,43 @@ function extractErrorMessage(data: unknown, fallback: string): string {
   return fallback;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function attemptTokenRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      const token = getCsrfToken();
+      if (token) headers.set("X-CSRFToken", token);
+      const res = await fetch(`${API_BASE}/api/auth/token/refresh/`, {
+        method: "POST",
+        headers,
+        credentials: "include",
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+const NO_REFRESH_PATHS = new Set([
+  "/api/auth/token/refresh/",
+  "/api/auth/logout/",
+  "/api/auth/dev-login/",
+  "/api/auth/csrf/",
+  "/api/auth/config/",
+]);
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  allowRetry = true,
+): Promise<T> {
   const method = (init.method || "GET").toUpperCase();
   const headers = new Headers(init.headers);
 
@@ -69,6 +105,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers,
     credentials: "include",
   });
+
+  if (response.status === 401 && allowRetry && !NO_REFRESH_PATHS.has(path)) {
+    const refreshed = await attemptTokenRefresh();
+    if (refreshed) {
+      return request<T>(path, init, false);
+    }
+  }
 
   if (response.status === 204) {
     return undefined as T;

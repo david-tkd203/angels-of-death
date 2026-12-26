@@ -9,6 +9,7 @@ from .views import (
     DiscordBotStatusView,
     DiscordCallbackView,
     DiscordLoginView,
+    JWTRefreshView,
     LogoutView,
     MemberDirectoryView,
 )
@@ -20,6 +21,7 @@ urlpatterns = [
     path("discord/callback/", DiscordCallbackView.as_view(), name="discord-callback"),
     path("dev-login/", DevLoginView.as_view(), name="dev-login"),
     path("me/", CurrentUserView.as_view(), name="auth-me"),
+    path("token/refresh/", JWTRefreshView.as_view(), name="token-refresh"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("members/", MemberDirectoryView.as_view(), name="auth-members"),
     path("discord/bot-status/", DiscordBotStatusView.as_view(), name="discord-bot-status"),

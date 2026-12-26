@@ -131,39 +131,34 @@ export function inferCrimeLaunchFromPoi(poi: MapPoi): {
   caliber: CaliberTier;
 } {
   const normName = normalizeMapText(poi.name);
-  const north = isNorthZone(poi.y);
 
   if (poi.cat === "robo") {
     if (normName.includes("banco central") || normName.includes("pacific standard")) {
-      return { crimeType: "Banco Central", postalCode: poi.cp, caliber: "Medio" };
+      return { crimeType: "Banco Central", postalCode: poi.cp, caliber: "Bajo" };
     }
     if (normName.includes("banco paleto")) {
-      return { crimeType: "Banco Paleto", postalCode: poi.cp, caliber: "Alto" };
+      return { crimeType: "Banco Paleto", postalCode: poi.cp, caliber: "Bajo" };
     }
     if (normName.includes("bobcat")) {
-      return { crimeType: "Bobcat", postalCode: poi.cp, caliber: "Medio" };
+      return { crimeType: "Bobcat", postalCode: poi.cp, caliber: "Bajo" };
     }
     if (normName.includes("casino")) {
-      return { crimeType: "Casino", postalCode: poi.cp, caliber: "Medio" };
+      return { crimeType: "Casino", postalCode: poi.cp, caliber: "Bajo" };
     }
     if (normName.includes("joyeria")) {
-      return { crimeType: "Joyería", postalCode: poi.cp, caliber: "Medio" };
+      return { crimeType: "Joyería", postalCode: poi.cp, caliber: "Bajo" };
     }
     if (normName.includes("fleeca") || normName.includes("banco estado")) {
       return {
         crimeType: "Banco Estado (Fleeca)",
         postalCode: poi.cp,
-        caliber: north ? "Alto" : "Medio",
+        caliber: "Bajo",
       };
     }
   }
 
   if (poi.cat === "ammu") {
-    return {
-      crimeType: "Ammu-Nation",
-      postalCode: poi.cp,
-      caliber: north ? "Alto" : "Medio",
-    };
+    return { crimeType: "Ammu-Nation", postalCode: poi.cp, caliber: "Bajo" };
   }
   if (poi.cat === "t247" || poi.cat === "ltd") {
     return { crimeType: "Tiendas (24/7)", postalCode: poi.cp, caliber: "Bajo" };
@@ -172,29 +167,21 @@ export function inferCrimeLaunchFromPoi(poi: MapPoi): {
     return { crimeType: "Licorería", postalCode: poi.cp, caliber: "Bajo" };
   }
   if (poi.cat === "droga") {
-    return {
-      crimeType: "Extracción de droga",
-      postalCode: poi.cp,
-      caliber: north ? "Alto" : "Bajo",
-    };
+    return { crimeType: "Extracción de droga", postalCode: poi.cp, caliber: "Bajo" };
   }
   if (normName.includes("cluckin") && normName.includes("paleto")) {
-    return { crimeType: "Pollería", postalCode: poi.cp, caliber: "Alto" };
+    return { crimeType: "Pollería", postalCode: poi.cp, caliber: "Bajo" };
   }
   if (normName.includes("puerto") || normName.includes("terminal")) {
-    return { crimeType: "Containers", postalCode: poi.cp, caliber: "Medio" };
+    return { crimeType: "Containers", postalCode: poi.cp, caliber: "Bajo" };
   }
   if (normName.includes("comisaria")) {
-    return {
-      crimeType: "Secuestro PD",
-      postalCode: poi.cp,
-      caliber: north ? "Alto" : "Medio",
-    };
+    return { crimeType: "Secuestro PD", postalCode: poi.cp, caliber: "Bajo" };
   }
 
   return {
     crimeType: "Tiendas (24/7)",
     postalCode: poi.cp,
-    caliber: north ? "Alto" : "Bajo",
+    caliber: "Bajo",
   };
 }

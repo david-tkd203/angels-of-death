@@ -82,15 +82,10 @@ export function ActForm({
     }
     const est = findEstablishedRobbery(name);
     if (est) {
-      setWeaponCaliber(est.defaultCaliber);
       setParticipantCount((curr) =>
         curr < est.minRobbers ? est.minRobbers : curr > est.maxRobbers ? est.maxRobbers : curr,
       );
       return;
-    }
-    const other = findOtherIllegalRole(name);
-    if (other) {
-      setWeaponCaliber(other.defaultCaliber);
     }
   };
 

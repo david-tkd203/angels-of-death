@@ -146,6 +146,10 @@ export function TacticalMapView({
   const historyLayerRef = useRef<L.LayerGroup | null>(null);
   const activeActLayerRef = useRef<L.LayerGroup | null>(null);
   const drawnItemsRef = useRef<L.FeatureGroup | null>(null);
+  const hudCpRef = useRef<HTMLElement | null>(null);
+  const hudZoneRef = useRef<HTMLElement | null>(null);
+  const hudZoomRef = useRef<HTMLElement | null>(null);
+  const isDrawingRef = useRef(false);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -158,7 +162,7 @@ export function TacticalMapView({
   const [activeCats, setActiveCats] = useState<Set<MapCategoryKey>>(
     () => new Set<MapCategoryKey>(["robo", "ammu", "t247", "ltd", "licor"]),
   );
-  const [hud, setHud] = useState({ cp: "—", zone: "—", isNorth: false, zoom: 3 });
+  const [isDrawing, setIsDrawing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [drawnCount, setDrawnCount] = useState(0);
 
@@ -259,7 +263,7 @@ export function TacticalMapView({
     if (!map || !layer) return;
     layer.clearLayers();
     const z = map.getZoom();
-    setHud((prev) => (prev.zoom === z ? prev : { ...prev, zoom: z }));
+    if (hudZoomRef.current) hudZoomRef.current.textContent = String(z);
     if (!showPostalsRef.current || z < 3) return;
 
     const bounds = map.getBounds().pad(0.08);
@@ -307,10 +311,14 @@ export function TacticalMapView({
       minZoom: 1,
       maxZoom: 7,
       zoomControl: false,
-      preferCanvas: true,
+      dragging: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      preferCanvas: false,
       center: [500, 200],
       zoom: 3,
     });
+    map.dragging.enable();
     mapRef.current = map;
 
     L.control.zoom({ position: "topright" }).addTo(map);
@@ -471,6 +479,21 @@ export function TacticalMapView({
     });
     map.addControl(drawControl);
 
+    map.on(L.Draw.Event.DRAWSTART, () => {
+      isDrawingRef.current = true;
+      setIsDrawing(true);
+    });
+    map.on(L.Draw.Event.DRAWSTOP, () => {
+      isDrawingRef.current = false;
+      setIsDrawing(false);
+      map.dragging.enable();
+    });
+    map.on(L.Draw.Event.EDITSTOP, () => {
+      map.dragging.enable();
+    });
+    map.on(L.Draw.Event.DELETESTOP, () => {
+      map.dragging.enable();
+    });
     map.on(L.Draw.Event.CREATED, (e: L.LeafletEvent) => {
       const evt = e as L.DrawEvents.Created;
       const col = drawColorRef.current;
@@ -484,18 +507,19 @@ export function TacticalMapView({
       attachDrawingPopup(layer);
       drawnItems.addLayer(layer);
       persistDrawings();
+      map.dragging.enable();
     });
     map.on(L.Draw.Event.EDITED, () => persistDrawings());
     map.on(L.Draw.Event.DELETED, () => persistDrawings());
 
     // Click anywhere on map → nearest CP + tactical quick actions
     map.on("click", (e: L.LeafletMouseEvent) => {
+      if (isDrawingRef.current) return;
       const x = Math.round(e.latlng.lng);
       const y = Math.round(e.latlng.lat);
       const np = findNearestPostal(x, y);
       const zInfo = describeZoneFromY(y);
       const hasActive = Boolean(activeActRef.current);
-      const defaultCal: CaliberTier = zInfo.isNorth ? "Alto" : "Bajo";
 
       L.popup({ maxWidth: 320 })
         .setLatLng(e.latlng)
@@ -513,7 +537,7 @@ export function TacticalMapView({
               ${
                 hasActive
                   ? `<button type="button" class="aod-pop-btn primary" data-aod-action="set-active-cp" data-cp="${np.code}">Mover robo activo</button>`
-                  : `<button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="Tiendas (24/7)" data-cp="${np.code}" data-caliber="${defaultCal}">Iniciar delito aquí</button>`
+                  : `<button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="Tiendas (24/7)" data-cp="${np.code}" data-caliber="Bajo">Iniciar delito aquí</button>`
               }
             </div>
           </div>
@@ -521,21 +545,21 @@ export function TacticalMapView({
         .openOn(map);
     });
 
-    // Cursor live HUD (throttled)
+    // Cursor live HUD updated via DOM refs (zero React re-renders during drag/pan!)
     let lastHudTick = 0;
     map.on("mousemove", (e: L.LeafletMouseEvent) => {
       const now = Date.now();
-      if (now - lastHudTick < 65) return;
+      if (now - lastHudTick < 50) return;
       lastHudTick = now;
       const x = e.latlng.lng;
       const y = e.latlng.lat;
       const np = findNearestPostal(x, y);
-      setHud((prev) => ({
-        ...prev,
-        cp: np.code,
-        zone: isNorthZone(y) ? "Norte" : "Ciudad/Sur",
-        isNorth: isNorthZone(y),
-      }));
+      const north = isNorthZone(y);
+      if (hudCpRef.current) hudCpRef.current.textContent = np.code;
+      if (hudZoneRef.current) {
+        hudZoneRef.current.textContent = north ? "Norte" : "Ciudad/Sur";
+        hudZoneRef.current.style.color = north ? "#f8b4b8" : "var(--amber)";
+      }
     });
 
     map.on("moveend zoomend", renderVisiblePostals);
@@ -582,7 +606,7 @@ export function TacticalMapView({
     };
   }, [buildPoiPopupHtml, persistDrawings, renderVisiblePostals, showToast]);
 
-  // Sync base tile layer
+  // Sync base tile layer & canvas background color directly on DOM (never via React style prop)
   useEffect(() => {
     const map = mapRef.current;
     const layers = baseLayersRef.current;
@@ -594,6 +618,10 @@ export function TacticalMapView({
         map.removeLayer(layers[k]);
       }
     });
+    if (mapContainerRef.current) {
+      mapContainerRef.current.style.backgroundColor =
+        baseLayer === "atlas" ? "#12a7d2" : baseLayer === "sat" ? "#133d6b" : "#1862ad";
+    }
   }, [baseLayer]);
 
   // Sync active category layers
@@ -708,7 +736,7 @@ export function TacticalMapView({
             <div class="aod-pop-desc">${escapeHtml(act.outcome_reason_label || "")}<br/>Equipo: ${escapeHtml((act.participant_nicknames || []).join(", "))}</div>
             <div class="aod-pop-actions">
               <button type="button" class="aod-pop-btn secondary" data-aod-action="copy-cp" data-cp="${escapeHtml(code)}">Copiar CP</button>
-              <button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="${escapeHtml(act.crime_type)}" data-cp="${escapeHtml(code)}" data-caliber="${isNorthZone(y) ? "Alto" : "Medio"}">Repetir golpe</button>
+              <button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="${escapeHtml(act.crime_type)}" data-cp="${escapeHtml(code)}" data-caliber="Bajo">Repetir golpe</button>
             </div>
           </div>
         `)
@@ -752,7 +780,7 @@ export function TacticalMapView({
               ${
                 hasActive
                   ? `<button type="button" class="aod-pop-btn primary" data-aod-action="set-active-cp" data-cp="${escapeHtml(code)}">Mover robo activo</button>`
-                  : `<button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="Tiendas (24/7)" data-cp="${escapeHtml(code)}" data-caliber="${zInfo.isNorth ? "Alto" : "Bajo"}">Iniciar delito aquí</button>`
+                  : `<button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="Tiendas (24/7)" data-cp="${escapeHtml(code)}" data-caliber="Bajo">Iniciar delito aquí</button>`
               }
             </div>
           </div>
@@ -821,7 +849,7 @@ export function TacticalMapView({
           <div class="aod-pop-desc">${escapeHtml(zone.desc)}</div>
           <div class="aod-pop-actions">
             <button type="button" class="aod-pop-btn secondary" data-aod-action="copy-cp" data-cp="${escapeHtml(np.code)}">Copiar CP ${escapeHtml(np.code)}</button>
-            <button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="Tiendas (24/7)" data-cp="${escapeHtml(np.code)}" data-caliber="${north ? "Alto" : "Bajo"}">Operar en sector</button>
+            <button type="button" class="aod-pop-btn primary" data-aod-action="launch-crime" data-crime="Tiendas (24/7)" data-cp="${escapeHtml(np.code)}" data-caliber="Bajo">Operar en sector</button>
           </div>
         </div>
       `);
@@ -926,9 +954,6 @@ export function TacticalMapView({
     }
     mapRef.current?.setView([entry[2], entry[1]], 5, { animate: true });
   };
-
-  const mapBgColor =
-    baseLayer === "atlas" ? "#12a7d2" : baseLayer === "sat" ? "#133d6b" : "#1862ad";
 
   return (
     <div className={`tactical-map-page ${expanded ? "is-expanded" : ""}`}>
@@ -1343,11 +1368,13 @@ export function TacticalMapView({
             )}
           </div>
 
-          <div
-            ref={mapContainerRef}
-            className="tactical-map-canvas"
-            style={{ background: mapBgColor }}
-          />
+          <div ref={mapContainerRef} className="tactical-map-canvas" />
+
+          {isDrawing && (
+            <div className="tactical-map-draw-notice mono">
+              Modo trazado activo · Clic para dibujar · Presione ESC o «Cancel» para volver a mover el mapa
+            </div>
+          )}
 
           <div className="tactical-map-drawbar" title="Color de trazado para rutas y zonas">
             <span className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
@@ -1392,16 +1419,13 @@ export function TacticalMapView({
           <div className="tactical-map-hud mono">
             <span>
               <Compass size={12} style={{ verticalAlign: "-2px", marginRight: 4 }} />
-              CP: <strong>{hud.cp}</strong>
+              CP: <strong ref={hudCpRef}>—</strong>
             </span>
             <span>
-              Zona:{" "}
-              <strong style={{ color: hud.isNorth ? "#f8b4b8" : "var(--amber)" }}>
-                {hud.zone}
-              </strong>
+              Zona: <strong ref={hudZoneRef} style={{ color: "var(--amber)" }}>—</strong>
             </span>
             <span style={{ color: "var(--text-muted)" }}>
-              Zoom <strong>{hud.zoom}</strong> · Clic = CP
+              Zoom <strong ref={hudZoomRef}>3</strong> · Arrastrar = Mover · Clic = CP
             </span>
           </div>
 

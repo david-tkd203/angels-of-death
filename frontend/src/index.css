@@ -1442,6 +1442,7 @@ textarea {
 .tactical-map-canvas {
   width: 100%;
   height: 100%;
+  background-color: #12a7d2;
 }
 
 .tactical-map-floating-top {
@@ -1451,6 +1452,27 @@ textarea {
   z-index: 900;
   display: flex;
   gap: 8px;
+}
+
+.tactical-map-floating-top .btn {
+  background: rgba(11, 10, 10, 0.92);
+  border-color: var(--border-strong);
+  backdrop-filter: blur(8px);
+}
+
+.tactical-map-draw-notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 920;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text-primary);
+  background: rgba(200, 30, 43, 0.92);
+  border: 1px solid rgba(244, 237, 226, 0.35);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
 }
 
 .tactical-map-drawbar {
@@ -1524,14 +1546,25 @@ textarea {
 }
 
 .tactical-map-stage .leaflet-bar a {
-  background: rgba(14, 12, 12, 0.92);
+  background-color: rgba(14, 12, 12, 0.92);
   color: var(--text-primary);
   border-color: var(--border-strong);
 }
 
 .tactical-map-stage .leaflet-bar a:hover {
-  background: #1b1717;
+  background-color: #1b1717;
   color: var(--amber);
+}
+
+/* Preserve leaflet-draw spritesheet icons in crisp high-contrast dark theme */
+.tactical-map-stage .leaflet-draw-toolbar a {
+  background-color: #f4ede2;
+  filter: invert(0.92) contrast(1.08);
+  border-color: rgba(0, 0, 0, 0.25);
+}
+
+.tactical-map-stage .leaflet-draw-toolbar a:hover {
+  background-color: #ffffff;
 }
 
 .aod-pop {

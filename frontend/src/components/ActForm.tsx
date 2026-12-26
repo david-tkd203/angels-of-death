@@ -4,6 +4,7 @@ import {
   Backpack,
   Check,
   Copy,
+  MapPin,
   Play,
   Plus,
   RefreshCw,
@@ -11,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 
+import { describeZoneFromY, findPostalByCode } from "../data/nacionMapData";
 import {
   CALIBER_TIERS,
   ESTABLISHED_ROBBERIES,
@@ -27,22 +29,28 @@ import { buildEntornoPreview, isGangWarCrime } from "../utils/formatters";
 interface ActFormProps {
   defaultNickname: string;
   initialCrimeType?: string;
+  initialPostalCode?: string;
+  initialCaliber?: CaliberTier;
   members: MemberSummary[];
   membersSource?: "discord_guild" | "local_db";
   membersWarning?: string;
   defaultChannel?: DiscordChannelConfig | null;
   onRefreshMembers?: () => Promise<void>;
+  onOpenMapAtPostal?: (postalCode: string) => void;
   onStart: (payload: StartActPayload, autoCopiedEntorno: boolean) => Promise<void>;
 }
 
 export function ActForm({
   defaultNickname,
   initialCrimeType,
+  initialPostalCode,
+  initialCaliber,
   members,
   membersSource = "local_db",
   membersWarning = "",
   defaultChannel = null,
   onRefreshMembers,
+  onOpenMapAtPostal,
   onStart,
 }: ActFormProps) {
   const [crimeType, setCrimeType] = useState(initialCrimeType || "Tiendas (24/7)");
@@ -91,6 +99,21 @@ export function ActForm({
       selectCrimePreset(initialCrimeType);
     }
   }, [initialCrimeType]);
+
+  useEffect(() => {
+    if (initialPostalCode) {
+      setPostalCode(initialPostalCode);
+    }
+  }, [initialPostalCode]);
+
+  useEffect(() => {
+    if (initialCaliber) {
+      setWeaponCaliber(initialCaliber);
+    }
+  }, [initialCaliber]);
+
+  const matchedPostal = findPostalByCode(postalCode);
+  const matchedPostalZone = matchedPostal ? describeZoneFromY(matchedPostal[2]) : null;
 
   const establishedRule = findEstablishedRobbery(crimeType);
   const otherRule = findOtherIllegalRole(crimeType);
@@ -314,7 +337,30 @@ export function ActForm({
             </div>
 
             <div className="field">
-              <label htmlFor="postal-code">Código Postal (CP)</label>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                <label htmlFor="postal-code">Código Postal (CP)</label>
+                {onOpenMapAtPostal && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMapAtPostal(postalCode.trim())}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      color: "var(--amber)",
+                      fontSize: 11,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      padding: 0,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 3,
+                    }}
+                  >
+                    <MapPin size={11} />
+                    {postalCode.trim() ? "Ver en mapa" : "Elegir en mapa"}
+                  </button>
+                )}
+              </div>
               <input
                 id="postal-code"
                 className="input mono"
@@ -323,6 +369,20 @@ export function ActForm({
                 placeholder="Ej. 7050"
                 required
               />
+              {matchedPostalZone && (
+                <small
+                  className="mono"
+                  style={{
+                    fontSize: 10.5,
+                    color: matchedPostalZone.isNorth ? "#f8b4b8" : "var(--text-muted)",
+                    marginTop: 2,
+                  }}
+                >
+                  {matchedPostalZone.isNorth
+                    ? "▲ Zona Norte · Alto calibre y cascos OK"
+                    : "● Ciudad / Sur · Bajo/Medio calibre"}
+                </small>
+              )}
             </div>
 
             <div className="field">

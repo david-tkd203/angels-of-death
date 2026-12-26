@@ -1341,3 +1341,339 @@ textarea {
     gap: 10px;
   }
 }
+
+/* ==========================================================================
+   Tactical Map (Angels of Death MC × La Nación Roleplay)
+   ========================================================================== */
+.tactical-map-page.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--bg-obsidian);
+  padding: 0;
+}
+
+.tactical-map-shell {
+  display: grid;
+  grid-template-columns: 356px minmax(0, 1fr);
+  height: calc(100vh - 220px);
+  min-height: 580px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.tactical-map-page.is-expanded .tactical-map-shell {
+  height: 100vh;
+  border: none;
+  border-radius: 0;
+}
+
+.tactical-map-shell:has(> .tactical-map-stage:only-child) {
+  grid-template-columns: 1fr;
+}
+
+.tactical-map-sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-subtle);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tactical-map-sb-section {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tactical-map-results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px 14px;
+}
+
+.tactical-map-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 6px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.14s ease;
+  display: block;
+}
+
+.tactical-map-item:hover {
+  background: rgba(200, 30, 43, 0.08);
+}
+
+.tactical-map-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tactical-map-item-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tactical-map-item-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
+.tactical-map-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+}
+
+.tactical-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.tactical-map-floating-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 900;
+  display: flex;
+  gap: 8px;
+}
+
+.tactical-map-drawbar {
+  position: absolute;
+  bottom: 54px;
+  right: 12px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  background: rgba(11, 10, 10, 0.92);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  backdrop-filter: blur(8px);
+}
+
+.tactical-map-hud {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 12px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background: rgba(11, 10, 10, 0.92);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  backdrop-filter: blur(8px);
+}
+
+.tactical-map-hud strong {
+  color: var(--text-primary);
+}
+
+.tactical-map-toast {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(15, 13, 13, 0.96);
+  border: 1px solid var(--crimson);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+/* Leaflet AOD dark overrides */
+.tactical-map-stage .leaflet-popup-content-wrapper {
+  background: #0e0c0c;
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+}
+
+.tactical-map-stage .leaflet-popup-tip {
+  background: #0e0c0c;
+  border: 1px solid var(--border-strong);
+}
+
+.tactical-map-stage .leaflet-popup-close-button {
+  color: var(--text-muted);
+}
+
+.tactical-map-stage .leaflet-bar a {
+  background: rgba(14, 12, 12, 0.92);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.tactical-map-stage .leaflet-bar a:hover {
+  background: #1b1717;
+  color: var(--amber);
+}
+
+.aod-pop {
+  min-width: 210px;
+}
+
+.aod-pop-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+  margin-bottom: 3px;
+}
+
+.aod-pop-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.aod-pop-cp {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+
+.aod-pop-cp strong {
+  color: var(--amber);
+  font-family: var(--font-mono);
+}
+
+.aod-pop-desc {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+  margin-bottom: 9px;
+}
+
+.aod-pop-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.aod-pop-btn {
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s ease;
+}
+
+.aod-pop-btn.primary {
+  background: var(--crimson);
+  color: #f4ede2;
+  border-color: var(--crimson);
+}
+
+.aod-pop-btn.secondary {
+  background: #191616;
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.aod-pop-btn:hover {
+  opacity: 0.9;
+}
+
+.aod-postal-label {
+  background: rgba(10, 9, 9, 0.78);
+  color: #f4ede2;
+  border: 1px solid rgba(212, 164, 78, 0.52);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.aod-postal-label.lg {
+  font-size: 11.5px;
+  padding: 1px 5px;
+  background: rgba(10, 9, 9, 0.88);
+}
+
+.aod-boundary-tag {
+  background: rgba(200, 30, 43, 0.88);
+  color: #f4ede2;
+  border: 1px solid rgba(244, 237, 226, 0.35);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+.aod-map-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid #f4ede2;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.78);
+  font-weight: 800;
+  color: #fff;
+  font-size: 12px;
+}
+
+.aod-pulse-pin {
+  border: 2.5px solid #fff;
+  box-shadow: 0 0 0 6px rgba(212, 164, 78, 0.45), 0 0 18px #d4a44e;
+}
+
+.aod-active-beacon {
+  border: 2.5px solid #fff;
+  box-shadow: 0 0 0 7px rgba(200, 30, 43, 0.55), 0 0 20px #c81e2b;
+  animation: pulse 1.8s infinite;
+}
+
+@media (max-width: 900px) {
+  .tactical-map-shell {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .tactical-map-sidebar {
+    max-height: 360px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .tactical-map-stage {
+    height: 62vh;
+    min-height: 420px;
+  }
+}

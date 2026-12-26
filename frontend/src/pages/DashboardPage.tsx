@@ -6,6 +6,7 @@ import {
   FileSearch,
   History,
   LogOut,
+  Map as MapIcon,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -29,6 +30,11 @@ import { MembersView } from "../components/MembersView";
 import { NormativaView } from "../components/NormativaView";
 import { RetroactiveActModal } from "../components/RetroactiveActModal";
 import { StoryView } from "../components/StoryView";
+import {
+  TacticalMapView,
+  type MapCrimeLaunchPayload,
+} from "../components/TacticalMapView";
+import type { CaliberTier } from "../data/robberyRules";
 import { useAuth } from "../context/AuthContext";
 import type {
   ActEvidenceImage,
@@ -46,7 +52,7 @@ import type {
   StartActPayload,
 } from "../types";
 
-type TabKey = "operation" | "history" | "stories" | "members" | "normativa" | "discord" | "audit";
+type TabKey = "operation" | "map" | "history" | "stories" | "members" | "normativa" | "discord" | "audit";
 
 interface LoadingOverlayState {
   title: string;
@@ -59,6 +65,13 @@ export function DashboardPage() {
   const [selectedPresetCrime, setSelectedPresetCrime] = useState<string | undefined>(
     undefined,
   );
+  const [selectedPresetPostal, setSelectedPresetPostal] = useState<string | undefined>(
+    undefined,
+  );
+  const [selectedPresetCaliber, setSelectedPresetCaliber] = useState<CaliberTier | undefined>(
+    undefined,
+  );
+  const [mapFocusPostal, setMapFocusPostal] = useState<string | null>(null);
   const [activeAct, setActiveAct] = useState<CriminalAct | null>(null);
   const [autoCopiedEntorno, setAutoCopiedEntorno] = useState(false);
   const [lastCompletedAct, setLastCompletedAct] = useState<CriminalAct | null>(null);
@@ -650,6 +663,14 @@ export function DashboardPage() {
             </button>
             <button
               type="button"
+              className={`nav-tab ${tab === "map" ? "active" : ""}`}
+              onClick={() => setTab("map")}
+            >
+              <MapIcon size={14} />
+              Mapa
+            </button>
+            <button
+              type="button"
               className={`nav-tab ${tab === "history" ? "active" : ""}`}
               onClick={() => setTab("history")}
             >
@@ -798,15 +819,40 @@ export function DashboardPage() {
                   <ActForm
                     defaultNickname={user?.display_nickname || ""}
                     initialCrimeType={selectedPresetCrime}
+                    initialPostalCode={selectedPresetPostal}
+                    initialCaliber={selectedPresetCaliber}
                     members={members}
                     membersSource={membersSource}
                     membersWarning={membersWarning}
                     defaultChannel={channels.find((c) => c.is_default) || channels[0] || null}
                     onRefreshMembers={handleRefreshMembers}
+                    onOpenMapAtPostal={(cp) => {
+                      if (cp) setMapFocusPostal(cp);
+                      setTab("map");
+                    }}
                     onStart={handleStartAct}
                   />
                 )}
               </>
+            )}
+
+            {tab === "map" && (
+              <TacticalMapView
+                activeAct={activeAct}
+                acts={acts}
+                focusPostalCode={mapFocusPostal}
+                onClearFocusPostal={() => setMapFocusPostal(null)}
+                onLaunchCrime={(payload: MapCrimeLaunchPayload) => {
+                  setSelectedPresetCrime(payload.crimeType);
+                  setSelectedPresetPostal(payload.postalCode);
+                  setSelectedPresetCaliber(payload.caliber);
+                  setLastCompletedAct(null);
+                  setTab("operation");
+                }}
+                onUpdateActiveActPostal={async (postalCode: string) => {
+                  await handleUpdateActiveAct({ postal_code: postalCode });
+                }}
+              />
             )}
 
             {tab === "history" && (

@@ -959,3 +959,91 @@ class BusinessStoryTests(TestCase):
             format="multipart",
         )
         self.assertEqual(res.status_code, 400)
+
+    def test_operation_code_mid_crime_vehicle_member_edit_and_story_link(self):
+        self.client.force_authenticate(user=self.admin_user)
+        start_res = self.client.post(
+            reverse("act-list"),
+            {
+                "crime_type": "Tiendas (24/7)",
+                "participant_count": 2,
+                "participant_nicknames": ["Azazel", "Penumbra"],
+                "clothing_color": "Negro y rojo",
+                "vehicle_model": "Sultan",
+                "vehicle_color": "Negro",
+                "postal_code": "7050",
+                "weapon_caliber": "Bajo",
+            },
+            format="json",
+        )
+        self.assertEqual(start_res.status_code, 201)
+        act_id = start_res.data["id"]
+        op_code = start_res.data["operation_code"]
+        self.assertEqual(op_code, f"AOD-{act_id:03d}")
+
+        # Mid-crime change of vehicle + added participant
+        patch_res = self.client.patch(
+            reverse("act-detail", args=[act_id]),
+            {
+                "vehicle_model": "Kamacho",
+                "vehicle_color": "Rojo oscuro",
+                "participant_nicknames": ["Azazel", "Penumbra", "Clona"],
+                "participant_count": 3,
+            },
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, 200)
+        self.assertEqual(patch_res.data["vehicle_model"], "Kamacho")
+        self.assertEqual(patch_res.data["participant_count"], 3)
+        self.assertIn("Kamacho", patch_res.data["entorno_text"])
+        self.assertIn("3 sujetos", patch_res.data["entorno_text"])
+
+        # Finish and then edit completed act in History (full CRUD update)
+        self.client.post(
+            reverse("act-finish", args=[act_id]),
+            {
+                "is_successful": True,
+                "outcome_reason": "ESCAPARON_PERSECUCION",
+                "outcome_notes": "Retirada inicial",
+                "police_dip_count": 2,
+                "police_pn_count": 0,
+                "dealer_unit_payout": 1500000,
+                "dealer_quantity": 1,
+                "dirty_money_total": 1500000,
+                "bitacora_style": "OFFICIAL",
+                "publish_to_discord": False,
+            },
+            format="json",
+        )
+        edit_done = self.client.patch(
+            reverse("act-detail", args=[act_id]),
+            {"dirty_money_total": 1950000, "outcome_notes": "Ajuste posterior al conteo"},
+            format="json",
+        )
+        self.assertEqual(edit_done.status_code, 200)
+        self.assertEqual(edit_done.data["dirty_money_total"], 1950000)
+        self.assertIn(op_code, edit_done.data["bitacora_text"])
+        self.assertIn("$1.950.000", edit_done.data["bitacora_text"])
+
+        # Link BusinessStory to the operation code and verify search by code
+        story_res = self.client.post(
+            reverse("story-list"),
+            {
+                "related_act_code": op_code.lower(),
+                "contact_name": "Dealer Norte",
+                "deal_type": "VENTA",
+                "items_summary": "Venta de botín",
+                "story_text": "Se liquidó lo obtenido del robo.",
+            },
+            format="json",
+        )
+        self.assertEqual(story_res.status_code, 201)
+        self.assertEqual(story_res.data["related_act_code"], op_code)
+
+        search_acts = self.client.get(reverse("act-list"), {"search": op_code})
+        self.assertEqual(len(search_acts.data), 1)
+        self.assertEqual(search_acts.data[0]["operation_code"], op_code)
+
+        search_stories = self.client.get(reverse("story-list"), {"search": op_code})
+        self.assertEqual(len(search_stories.data), 1)
+        self.assertEqual(search_stories.data[0]["related_act_code"], op_code)

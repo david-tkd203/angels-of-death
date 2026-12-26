@@ -22,6 +22,7 @@ import {
 import type {
   BusinessStory,
   BusinessStoryPayload,
+  CriminalAct,
   DealType,
   TrustLevel,
 } from "../types";
@@ -53,6 +54,7 @@ function formatStoryForCopy(story: BusinessStory): string {
     `**Fecha:** ${story.occurred_at || formatDateTime(story.created_at)}`,
     `**Persona / Apodo:** ${story.contact_name}`,
   ];
+  if (story.related_act_code) lines.push(`**Código de delito relacionado:** ${story.related_act_code}`);
   if (story.contact_phone) lines.push(`**Teléfono IC:** ${story.contact_phone}`);
   if (story.contact_affiliation) lines.push(`**Banda / Facción:** ${story.contact_affiliation}`);
   lines.push(`**Tipo de negocio:** ${story.deal_type_label}`);
@@ -67,6 +69,7 @@ type StoryDiscordTarget = "historia" | "bitacora";
 
 interface StoryViewProps {
   stories: BusinessStory[];
+  acts?: CriminalAct[];
   defaultNickname: string;
   externalNotice?: { type: "ok" | "err"; text: string } | null;
   onCreateStory: (
@@ -91,6 +94,7 @@ interface StoryViewProps {
 
 export function StoryView({
   stories,
+  acts = [],
   defaultNickname,
   externalNotice = null,
   onCreateStory,
@@ -116,6 +120,7 @@ export function StoryView({
 
   // Form fields
   const [memberNickname, setMemberNickname] = useState(defaultNickname);
+  const [relatedActCode, setRelatedActCode] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [contactAffiliation, setContactAffiliation] = useState("");
@@ -154,6 +159,7 @@ export function StoryView({
   const openCreateModal = () => {
     setEditingStoryId(null);
     setMemberNickname(defaultNickname);
+    setRelatedActCode("");
     setContactName("");
     setContactPhone("");
     setContactAffiliation("");
@@ -172,6 +178,7 @@ export function StoryView({
   const openEditModal = (story: BusinessStory) => {
     setEditingStoryId(story.id);
     setMemberNickname(story.member_nickname);
+    setRelatedActCode(story.related_act_code || "");
     setContactName(story.contact_name);
     setContactPhone(story.contact_phone);
     setContactAffiliation(story.contact_affiliation);
@@ -242,6 +249,7 @@ export function StoryView({
 
     const payload: BusinessStoryPayload = {
       member_nickname: memberNickname.trim() || defaultNickname,
+      related_act_code: relatedActCode.trim().toUpperCase(),
       contact_name: contactName.trim(),
       contact_phone: contactPhone.trim(),
       contact_affiliation: contactAffiliation.trim(),
@@ -280,6 +288,7 @@ export function StoryView({
     if (trustFilter && s.trust_level !== trustFilter) return false;
     if (!q) return true;
     return (
+      (s.related_act_code || "").toLowerCase().includes(q) ||
       s.contact_name.toLowerCase().includes(q) ||
       s.contact_phone.toLowerCase().includes(q) ||
       s.contact_affiliation.toLowerCase().includes(q) ||
@@ -423,6 +432,19 @@ export function StoryView({
                       }}
                     >
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        {story.related_act_code && (
+                          <span
+                            className="badge badge-neutral mono"
+                            style={{
+                              fontSize: 11,
+                              color: "var(--amber)",
+                              borderColor: "rgba(212, 164, 78, 0.45)",
+                            }}
+                            title="Código de delito relacionado"
+                          >
+                            {story.related_act_code}
+                          </span>
+                        )}
                         <span style={{ fontWeight: 700, fontSize: 15 }}>{story.contact_name}</span>
                         {story.contact_affiliation && (
                           <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
@@ -695,6 +717,44 @@ export function StoryView({
                   {error}
                 </div>
               )}
+
+              <div className="grid-2">
+                <div className="field">
+                  <label htmlFor="story-act-select">Vincular a delito (opcional)</label>
+                  <select
+                    id="story-act-select"
+                    className="select"
+                    value={
+                      acts.some((a) => a.operation_code === relatedActCode)
+                        ? relatedActCode
+                        : ""
+                    }
+                    onChange={(e) => setRelatedActCode(e.target.value)}
+                  >
+                    <option value="">Sin vincular a un delito específico</option>
+                    {acts
+                      .filter((a) => Boolean(a.operation_code))
+                      .slice(0, 40)
+                      .map((a) => (
+                        <option key={a.id} value={a.operation_code}>
+                          {a.operation_code} — {a.crime_type}
+                          {a.postal_code ? ` (CP ${a.postal_code})` : ""}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="story-act-code">Código de delito (ej. AOD-001)</label>
+                  <input
+                    id="story-act-code"
+                    className="input mono"
+                    value={relatedActCode}
+                    onChange={(e) => setRelatedActCode(e.target.value.toUpperCase())}
+                    placeholder="Ej. AOD-014 (opcional)"
+                  />
+                </div>
+              </div>
 
               <div className="grid-2">
                 <div className="field">

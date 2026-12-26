@@ -138,6 +138,7 @@ class CriminalActSerializer(serializers.ModelSerializer):
         model = CriminalAct
         fields = [
             "id",
+            "operation_code",
             "created_by_nickname",
             "crime_type",
             "participant_count",
@@ -183,6 +184,7 @@ class CriminalActSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "operation_code",
             "created_by_nickname",
             "entorno_text",
             "status",
@@ -269,6 +271,12 @@ class StartCriminalActSerializer(serializers.ModelSerializer):
 
 
 class UpdateCriminalActSerializer(serializers.ModelSerializer):
+    participant_nicknames = serializers.ListField(
+        child=serializers.CharField(max_length=80),
+        required=False,
+        allow_empty=False,
+    )
+
     class Meta:
         model = CriminalAct
         fields = [
@@ -279,6 +287,20 @@ class UpdateCriminalActSerializer(serializers.ModelSerializer):
             "rival_clothing_color",
             "vehicle_model",
             "vehicle_color",
+            "participant_count",
+            "participant_nicknames",
+            "alert_133_used",
+            "alert_133_text",
+            "is_successful",
+            "outcome_reason",
+            "outcome_notes",
+            "police_dip_count",
+            "police_pn_count",
+            "dealer_unit_payout",
+            "dealer_quantity",
+            "dirty_money_total",
+            "bitacora_style",
+            "duration_seconds",
         ]
 
     def validate_crime_type(self, value: str) -> str:
@@ -286,6 +308,30 @@ class UpdateCriminalActSerializer(serializers.ModelSerializer):
         if not cleaned:
             raise serializers.ValidationError("Debe especificar el tipo de delito.")
         return cleaned
+
+    def validate_participant_count(self, value: int) -> int:
+        if value < 1 or value > 50:
+            raise serializers.ValidationError("La cantidad de integrantes debe estar entre 1 y 50.")
+        return value
+
+    def validate_participant_nicknames(self, value: list[str]) -> list[str]:
+        cleaned = [item.strip() for item in value if item and item.strip()]
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Debe mantener al menos un apodo de los integrantes participantes."
+            )
+        return cleaned
+
+    def validate(self, attrs):
+        nicknames = attrs.get("participant_nicknames")
+        if nicknames is not None:
+            current_count = attrs.get(
+                "participant_count",
+                self.instance.participant_count if self.instance else len(nicknames),
+            )
+            if len(nicknames) > current_count:
+                attrs["participant_count"] = len(nicknames)
+        return attrs
 
 
 class FinishCriminalActSerializer(serializers.Serializer):
@@ -413,6 +459,7 @@ class BusinessStorySerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "member_nickname",
+            "related_act_code",
             "contact_name",
             "contact_phone",
             "contact_affiliation",
@@ -454,6 +501,9 @@ class BusinessStorySerializer(serializers.ModelSerializer):
         profile = getattr(request.user, "discord_profile", None)
         is_admin = bool(profile and profile.is_aod_admin) or request.user.is_staff
         return is_admin or obj.created_by_id == request.user.id
+
+    def validate_related_act_code(self, value: str) -> str:
+        return (value or "").strip().upper()[:24]
 
     def validate_contact_name(self, value: str) -> str:
         cleaned = value.strip()

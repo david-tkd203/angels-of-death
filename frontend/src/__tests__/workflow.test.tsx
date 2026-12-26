@@ -15,6 +15,7 @@ import {
 
 const SAMPLE_ACT: CriminalAct = {
   id: 1,
+  operation_code: "AOD-001",
   created_by_nickname: "Azazel",
   crime_type: "Banco Fleeca",
   participant_count: 2,

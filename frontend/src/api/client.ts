@@ -17,6 +17,7 @@ import type {
   OperationsStats,
   RetroactiveActPayload,
   StartActPayload,
+  UpdateActPayload,
 } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
@@ -191,18 +192,7 @@ export const operationsApi = {
     }),
   deleteAct: (actId: number) =>
     request<void>(`/api/operations/acts/${actId}/`, { method: "DELETE" }),
-  updateAct: (
-    actId: number,
-    payload: Partial<{
-      crime_type: string;
-      postal_code: string;
-      weapon_caliber: string;
-      clothing_color: string;
-      rival_clothing_color: string;
-      vehicle_model: string;
-      vehicle_color: string;
-    }>,
-  ) =>
+  updateAct: (actId: number, payload: UpdateActPayload) =>
     request<CriminalAct>(`/api/operations/acts/${actId}/`, {
       method: "PATCH",
       body: JSON.stringify(payload),

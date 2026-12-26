@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Send, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Edit3, Plus, RefreshCw, Save, Send, Trash2, Users, X } from "lucide-react";
 
 import { AOD_INTERNAL_CHANNELS } from "../data/robberyRules";
 import { authApi } from "../api/client";
@@ -30,6 +30,7 @@ interface DiscordConfigViewProps {
   channels: DiscordChannelConfig[];
   isAdmin: boolean;
   onCreateChannel: (payload: DiscordChannelConfigPayload) => Promise<void>;
+  onUpdateChannel?: (id: number, payload: Partial<DiscordChannelConfigPayload>) => Promise<void>;
   onDeleteChannel: (id: number) => Promise<void>;
   onTestChannel: (id: number) => Promise<string>;
   onRefreshMembers?: () => Promise<void>;
@@ -39,12 +40,14 @@ export function DiscordConfigView({
   channels,
   isAdmin,
   onCreateChannel,
+  onUpdateChannel,
   onDeleteChannel,
   onTestChannel,
   onRefreshMembers,
 }: DiscordConfigViewProps) {
   const [botStatus, setBotStatus] = useState<DiscordBotStatus | null>(null);
   const [diagnosing, setDiagnosing] = useState(false);
+  const [editingChannelId, setEditingChannelId] = useState<number | null>(null);
   const [name, setName] = useState("Bitácora OD 2 AOD");
   const [serverType, setServerType] = useState<ServerType>("NACION_RP");
   const [guildId, setGuildId] = useState("1491970695306149898");
@@ -65,6 +68,29 @@ export function DiscordConfigView({
     setGuildId(SERVER_DEFAULTS[next].guildId);
   };
 
+  const startEditChannel = (ch: DiscordChannelConfig) => {
+    setEditingChannelId(ch.id);
+    setName(ch.name);
+    setServerType(ch.server_type);
+    setGuildId(ch.guild_id);
+    setDeliveryMode(ch.delivery_mode);
+    setWebhookUrl(ch.webhook_url || "");
+    setChannelId(ch.channel_id || "");
+    setIsDefault(ch.is_default);
+    setStatusMsg(null);
+  };
+
+  const cancelEditChannel = () => {
+    setEditingChannelId(null);
+    setName("Bitácora OD 2 AOD");
+    setServerType("NACION_RP");
+    setGuildId("1491970695306149898");
+    setDeliveryMode("BOT");
+    setWebhookUrl("");
+    setChannelId("1509715831066722544");
+    setIsDefault(true);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingRef.current) return;
@@ -72,7 +98,7 @@ export function DiscordConfigView({
     setStatusMsg(null);
     setSubmitting(true);
     try {
-      await onCreateChannel({
+      const payload: DiscordChannelConfigPayload = {
         name: name.trim(),
         server_type: serverType,
         guild_id: guildId.trim(),
@@ -81,10 +107,17 @@ export function DiscordConfigView({
         channel_id: deliveryMode === "BOT" ? channelId.trim() : "",
         is_default: isDefault,
         is_active: true,
-      });
-      setWebhookUrl("");
-      setChannelId("");
-      setStatusMsg({ type: "ok", text: "Canal de Discord guardado correctamente." });
+      };
+      if (editingChannelId !== null && onUpdateChannel) {
+        await onUpdateChannel(editingChannelId, payload);
+        setStatusMsg({ type: "ok", text: "Canal de Discord actualizado correctamente." });
+        cancelEditChannel();
+      } else {
+        await onCreateChannel(payload);
+        setWebhookUrl("");
+        setChannelId("");
+        setStatusMsg({ type: "ok", text: "Canal de Discord guardado correctamente." });
+      }
     } catch (err) {
       setStatusMsg({
         type: "err",
@@ -370,11 +403,26 @@ export function DiscordConfigView({
                       <Send size={13} />
                       {testingId === ch.id ? "Probando..." : "Probar conexión"}
                     </button>
+                    {onUpdateChannel && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => startEditChannel(ch)}
+                        title="Modificar canal de Discord"
+                      >
+                        <Edit3 size={13} />
+                        Editar
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
                       style={{ color: "#f87171" }}
-                      onClick={() => onDeleteChannel(ch.id)}
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar el canal de Discord "${ch.name}"?`)) {
+                          onDeleteChannel(ch.id);
+                        }
+                      }}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -392,9 +440,16 @@ export function DiscordConfigView({
           className="section-block"
           style={{ display: "flex", flexDirection: "column", gap: 16 }}
         >
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
-            Agregar canal de destino
-          </h3>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+              {editingChannelId !== null ? "Editar canal de destino" : "Agregar canal de destino"}
+            </h3>
+            {editingChannelId !== null && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={cancelEditChannel}>
+                <X size={13} /> Cancelar edición
+              </button>
+            )}
+          </div>
 
           <div className="grid-3">
             <div className="field">
@@ -485,10 +540,19 @@ export function DiscordConfigView({
             Establecer como canal predeterminado para publicación de bitácoras
           </label>
 
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            {editingChannelId !== null && (
+              <button type="button" className="btn btn-ghost" onClick={cancelEditChannel}>
+                Cancelar
+              </button>
+            )}
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              <Plus size={15} />
-              {submitting ? "Guardando..." : "Guardar canal"}
+              {editingChannelId !== null ? <Save size={15} /> : <Plus size={15} />}
+              {submitting
+                ? "Guardando..."
+                : editingChannelId !== null
+                  ? "Guardar cambios"
+                  : "Guardar canal"}
             </button>
           </div>
         </form>

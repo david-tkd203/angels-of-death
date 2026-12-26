@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Edit3,
   Plus,
   RotateCw,
   Search,
@@ -33,6 +34,7 @@ interface HistoryViewProps {
     forceResend?: boolean,
     target?: ActDiscordTarget,
   ) => Promise<void>;
+  onEditAct?: (act: CriminalAct) => void;
   onDeleteAct: (actId: number) => Promise<void>;
   onOpenRetroactiveModal: () => void;
 }
@@ -45,6 +47,7 @@ export function HistoryView({
   externalNotice = null,
   highlightActId = null,
   onPublishDiscord,
+  onEditAct,
   onDeleteAct,
   onOpenRetroactiveModal,
 }: HistoryViewProps) {
@@ -68,6 +71,7 @@ export function HistoryView({
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
+      (act.operation_code || "").toLowerCase().includes(q) ||
       act.crime_type.toLowerCase().includes(q) ||
       act.postal_code.toLowerCase().includes(q) ||
       act.participant_nicknames.some((n) => n.toLowerCase().includes(q))
@@ -198,7 +202,7 @@ export function HistoryView({
                 style={{ paddingLeft: 32 }}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por delito, CP o apodo..."
+                placeholder="Buscar por código (AOD-001), delito, CP o apodo..."
               />
             </div>
             <button
@@ -276,8 +280,13 @@ export function HistoryView({
                         <XCircle size={17} color="var(--crimson)" style={{ flexShrink: 0 }} />
                       )}
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>
-                          {act.crime_type}{" "}
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontWeight: 600, fontSize: 14.5 }}>
+                          {act.operation_code && (
+                            <span className="badge badge-neutral mono" style={{ fontSize: 11, color: "var(--amber)", borderColor: "rgba(212, 164, 78, 0.45)" }}>
+                              {act.operation_code}
+                            </span>
+                          )}
+                          <span>{act.crime_type}</span>
                           {act.postal_code && (
                             <span className="mono" style={{ fontSize: 12, color: "var(--text-muted)" }}>
                               · CP {act.postal_code}
@@ -340,6 +349,18 @@ export function HistoryView({
                             : act.aod_internal_published
                               ? `Reenviar ${internalCh.label}`
                               : `A AOD: ${internalCh.label}`}
+                        </button>
+                      )}
+
+                      {onEditAct && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => onEditAct(act)}
+                          title="Editar datos, vehículo, integrantes, botín o fotos de este delito"
+                        >
+                          <Edit3 size={12} />
+                          Editar
                         </button>
                       )}
 
@@ -431,12 +452,30 @@ export function HistoryView({
                                 : `Enviar a AOD (${internalCh.label})`}
                           </button>
                         )}
+                        {onEditAct && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onEditAct(act)}
+                          >
+                            <Edit3 size={13} />
+                            Editar delito
+                          </button>
+                        )}
                         {isAdmin && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
                             style={{ color: "#f87171" }}
-                            onClick={() => onDeleteAct(act.id)}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `¿Eliminar definitivamente el procedimiento ${act.operation_code || `#${act.id}`} (${act.crime_type})?`,
+                                )
+                              ) {
+                                onDeleteAct(act.id);
+                              }
+                            }}
                           >
                             <Trash2 size={13} />
                             Eliminar

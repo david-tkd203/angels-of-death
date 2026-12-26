@@ -19,6 +19,7 @@ import { AodLogo } from "../components/AodLogo";
 import { AuditLogView } from "../components/AuditLogView";
 import { BitacoraPreview } from "../components/BitacoraPreview";
 import { DiscordConfigView } from "../components/DiscordConfigView";
+import { EditActModal } from "../components/EditActModal";
 import {
   FinishActModal,
   type EvidenceUploadEntry,
@@ -50,6 +51,7 @@ import type {
   OperationsStats,
   RetroactiveActPayload,
   StartActPayload,
+  UpdateActPayload,
 } from "../types";
 
 type TabKey = "operation" | "map" | "history" | "stories" | "members" | "normativa" | "discord" | "audit";
@@ -87,6 +89,7 @@ export function DashboardPage() {
   const [membersWarning, setMembersWarning] = useState("");
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [showRetroactiveModal, setShowRetroactiveModal] = useState(false);
+  const [editingActId, setEditingActId] = useState<number | null>(null);
   const [historyNotice, setHistoryNotice] = useState<{ type: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -217,13 +220,7 @@ export function DashboardPage() {
     setActiveAct(updated);
   };
 
-  const handleUpdateActiveAct = async (
-    payload: Partial<{
-      crime_type: string;
-      postal_code: string;
-      weapon_caliber: string;
-    }>,
-  ) => {
+  const handleUpdateActiveAct = async (payload: UpdateActPayload) => {
     if (!activeAct) return;
     setOverlay({
       title: "Actualizando procedimiento en vivo...",
@@ -240,6 +237,62 @@ export function DashboardPage() {
       } catch {
         // Clipboard unavailable
       }
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleUpdateHistoryAct = async (actId: number, payload: UpdateActPayload) => {
+    setOverlay({
+      title: "Guardando modificaciones...",
+      subtitle: "Regenerando bitácora formal y actualizando historial",
+    });
+    setHistoryNotice(null);
+    try {
+      const updated = await operationsApi.updateAct(actId, payload);
+      setHistoryNotice({
+        type: "ok",
+        text: `Procedimiento ${updated.operation_code || `#${updated.id}`} actualizado correctamente.`,
+      });
+      setHighlightActId(updated.id);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleAddLootForAct = async (actId: number, name: string, quantity: number) => {
+    await operationsApi.addLootItem(actId, name, quantity);
+    await loadAll();
+  };
+
+  const handleUpdateLootForAct = async (actId: number, itemId: number, quantity: number) => {
+    await operationsApi.updateLootItem(actId, itemId, quantity);
+    await loadAll();
+  };
+
+  const handleDeleteLootForAct = async (actId: number, itemId: number) => {
+    await operationsApi.deleteLootItem(actId, itemId);
+    await loadAll();
+  };
+
+  const handleUploadEvidenceForAct = async (actId: number, files: File[], caption: string) => {
+    setOverlay({ title: "Subiendo fotografía(s)..." });
+    try {
+      for (const file of files) {
+        await operationsApi.uploadEvidence(actId, file, caption);
+      }
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleDeleteEvidenceForAct = async (actId: number, imageId: number) => {
+    setOverlay({ title: "Eliminando fotografía..." });
+    try {
+      await operationsApi.deleteEvidence(actId, imageId);
+      await loadAll();
     } finally {
       setOverlay(null);
     }
@@ -428,6 +481,19 @@ export function DashboardPage() {
     setOverlay({ title: "Guardando canal de Discord..." });
     try {
       await operationsApi.createDiscordChannel(payload);
+      await loadAll();
+    } finally {
+      setOverlay(null);
+    }
+  };
+
+  const handleUpdateChannel = async (
+    id: number,
+    payload: Partial<DiscordChannelConfigPayload>,
+  ) => {
+    setOverlay({ title: "Actualizando canal de Discord..." });
+    try {
+      await operationsApi.updateDiscordChannel(id, payload);
       await loadAll();
     } finally {
       setOverlay(null);
@@ -797,6 +863,7 @@ export function DashboardPage() {
                 {activeAct ? (
                   <LiveOperationPanel
                     act={activeAct}
+                    members={members}
                     autoCopiedNotice={autoCopiedEntorno}
                     onAddLoot={handleAddLoot}
                     onUpdateLoot={handleUpdateLoot}
@@ -870,6 +937,10 @@ export function DashboardPage() {
                     target,
                   })
                 }
+                onEditAct={(act) => {
+                  setHistoryNotice(null);
+                  setEditingActId(act.id);
+                }}
                 onDeleteAct={handleDeleteAct}
                 onOpenRetroactiveModal={() => {
                   setHistoryNotice(null);
@@ -881,6 +952,7 @@ export function DashboardPage() {
             {tab === "stories" && (
               <StoryView
                 stories={stories}
+                acts={acts}
                 defaultNickname={user?.display_nickname || ""}
                 externalNotice={storyNotice}
                 onCreateStory={handleCreateStory}
@@ -918,6 +990,7 @@ export function DashboardPage() {
                 channels={channels}
                 isAdmin={Boolean(user?.is_aod_admin)}
                 onCreateChannel={handleCreateChannel}
+                onUpdateChannel={handleUpdateChannel}
                 onDeleteChannel={handleDeleteChannel}
                 onTestChannel={handleTestChannel}
                 onRefreshMembers={handleRefreshMembers}
@@ -947,6 +1020,24 @@ export function DashboardPage() {
           onConfirm={handleConfirmRetroactive}
         />
       )}
+
+      {editingActId !== null && (() => {
+        const targetAct = acts.find((a) => a.id === editingActId);
+        if (!targetAct) return null;
+        return (
+          <EditActModal
+            act={targetAct}
+            members={members}
+            onClose={() => setEditingActId(null)}
+            onSave={handleUpdateHistoryAct}
+            onAddLoot={handleAddLootForAct}
+            onUpdateLoot={handleUpdateLootForAct}
+            onDeleteLoot={handleDeleteLootForAct}
+            onUploadEvidence={handleUploadEvidenceForAct}
+            onDeleteEvidence={handleDeleteEvidenceForAct}
+          />
+        );
+      })()}
     </div>
   );
 }

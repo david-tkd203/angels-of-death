@@ -253,6 +253,9 @@ def format_formal_bitacora(act: CriminalAct) -> str:
     )
 
     cp_suffix = f" (CP {act.postal_code})" if act.postal_code and act.postal_code.strip() else ""
+    op_code = (act.operation_code or (f"AOD-{act.pk:03d}" if act.pk else "")).strip()
+    code_line_official = f"**Código de operación:** {op_code}\n" if op_code else ""
+    code_line_banner = f"**CÓDIGO DE OPERACIÓN:** {op_code}\n" if op_code else ""
     caliber_line = (
         f"**Calibre declarado:** {act.weapon_caliber}\n"
         if act.weapon_caliber and act.weapon_caliber.strip()
@@ -296,6 +299,7 @@ def format_formal_bitacora(act: CriminalAct) -> str:
         return (
             f"```\n{AOD_ASCII_BANNER}\n```\n"
             f"**📋 BITÁCORA OFICIAL | ANGELS OF DEATH (AOD)**\n\n"
+            f"{code_line_banner}"
             f"**PROCEDIMIENTO:** {act.crime_type}{cp_suffix}\n"
             f"**FECHA Y HORA:** {date_str} — {time_str}\n"
             f"**DURACIÓN:** {duration_str}\n"
@@ -318,6 +322,7 @@ def format_formal_bitacora(act: CriminalAct) -> str:
 
     return (
         f"📋 **BITÁCORA OFICIAL | ANGELS OF DEATH (AOD)**\n\n"
+        f"{code_line_official}"
         f"**Fecha:** {date_str}\n"
         f"**Hora de inicio:** {time_str}\n"
         f"**Duración total:** {duration_str}\n"
@@ -360,6 +365,8 @@ def format_business_story_discord(story: BusinessStory) -> str:
         f"**Fecha:** {occurred}",
         f"**Persona / Apodo:** {story.contact_name}",
     ]
+    if story.related_act_code and story.related_act_code.strip():
+        lines.append(f"**Código de delito relacionado:** {story.related_act_code.strip()}")
     if story.contact_phone and story.contact_phone.strip():
         lines.append(f"**Teléfono IC:** {story.contact_phone.strip()}")
     if story.contact_affiliation and story.contact_affiliation.strip():

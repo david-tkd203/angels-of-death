@@ -26,13 +26,14 @@ import {
   findEstablishedRobbery,
   findOtherIllegalRole,
 } from "../data/robberyRules";
-import type { ActEvidenceImage, CriminalAct } from "../types";
+import type { ActEvidenceImage, CriminalAct, MemberSummary, UpdateActPayload } from "../types";
 import { formatStopwatch, isGangWarCrime } from "../utils/formatters";
 
 const QUICK_LOOT = ["Lingotes de oro", "Coca leaf", "Joyas", "Bolsas de dinero"];
 
 interface LiveOperationPanelProps {
   act: CriminalAct;
+  members?: MemberSummary[];
   autoCopiedNotice?: boolean;
   onAddLoot: (name: string, quantity: number) => Promise<void>;
   onUpdateLoot: (itemId: number, quantity: number) => Promise<void>;
@@ -40,19 +41,14 @@ interface LiveOperationPanelProps {
   onToggleAlert133: (used: boolean, text: string) => Promise<void>;
   onUploadEvidence?: (files: File[], caption: string) => Promise<void>;
   onDeleteEvidence?: (imageId: number) => Promise<void>;
-  onUpdateAct?: (
-    payload: Partial<{
-      crime_type: string;
-      postal_code: string;
-      weapon_caliber: string;
-    }>,
-  ) => Promise<void>;
+  onUpdateAct?: (payload: UpdateActPayload) => Promise<void>;
   onOpenFinishModal: () => void;
   onDiscardAct?: () => Promise<void>;
 }
 
 export function LiveOperationPanel({
   act,
+  members = [],
   autoCopiedNotice = false,
   onAddLoot,
   onUpdateLoot,
@@ -81,13 +77,36 @@ export function LiveOperationPanel({
   const [crimeDraft, setCrimeDraft] = useState(act.crime_type);
   const [cpDraft, setCpDraft] = useState(act.postal_code);
   const [caliberDraft, setCaliberDraft] = useState(act.weapon_caliber || "Bajo");
+  const [vehicleModelDraft, setVehicleModelDraft] = useState(act.vehicle_model || "");
+  const [vehicleColorDraft, setVehicleColorDraft] = useState(act.vehicle_color || "");
+  const [clothingDraft, setClothingDraft] = useState(act.clothing_color || "Negro y rojo");
+  const [rivalClothingDraft, setRivalClothingDraft] = useState(act.rival_clothing_color || "");
+  const [nicknamesDraft, setNicknamesDraft] = useState<string[]>(act.participant_nicknames || []);
+  const [participantCountDraft, setParticipantCountDraft] = useState(act.participant_count || 1);
+  const [nickInputDraft, setNickInputDraft] = useState("");
   const [savingCrime, setSavingCrime] = useState(false);
 
   useEffect(() => {
     setCrimeDraft(act.crime_type);
     setCpDraft(act.postal_code);
     setCaliberDraft(act.weapon_caliber || "Bajo");
-  }, [act.crime_type, act.postal_code, act.weapon_caliber]);
+    setVehicleModelDraft(act.vehicle_model || "");
+    setVehicleColorDraft(act.vehicle_color || "");
+    setClothingDraft(act.clothing_color || "Negro y rojo");
+    setRivalClothingDraft(act.rival_clothing_color || "");
+    setNicknamesDraft(act.participant_nicknames || []);
+    setParticipantCountDraft(act.participant_count || 1);
+  }, [
+    act.crime_type,
+    act.postal_code,
+    act.weapon_caliber,
+    act.vehicle_model,
+    act.vehicle_color,
+    act.clothing_color,
+    act.rival_clothing_color,
+    act.participant_nicknames,
+    act.participant_count,
+  ]);
 
   useEffect(() => {
     setAlert133Draft(act.alert_133_text);
@@ -191,20 +210,60 @@ export function LiveOperationPanel({
     }
   };
 
+  const addLiveNickname = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    if (nicknamesDraft.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+      setNickInputDraft("");
+      return;
+    }
+    const next = [...nicknamesDraft, clean];
+    setNicknamesDraft(next);
+    if (next.length > participantCountDraft) setParticipantCountDraft(next.length);
+    setNickInputDraft("");
+  };
+
   const handleSaveLiveCrime = async () => {
     if (!onUpdateAct || !crimeDraft.trim()) return;
+    const finalNicks =
+      nickInputDraft.trim() &&
+      !nicknamesDraft.some((n) => n.toLowerCase() === nickInputDraft.trim().toLowerCase())
+        ? [...nicknamesDraft, nickInputDraft.trim()]
+        : nicknamesDraft;
+    if (finalNicks.length === 0) return;
+
+    const draftGangWar = isGangWarCrime(crimeDraft);
     setSavingCrime(true);
     try {
       await onUpdateAct({
         crime_type: crimeDraft.trim(),
         postal_code: cpDraft.trim(),
         weapon_caliber: caliberDraft.trim(),
+        clothing_color: clothingDraft.trim(),
+        rival_clothing_color: draftGangWar ? rivalClothingDraft.trim() : "",
+        vehicle_model: draftGangWar ? "" : vehicleModelDraft.trim(),
+        vehicle_color: draftGangWar ? "" : vehicleColorDraft.trim(),
+        participant_nicknames: finalNicks,
+        participant_count: Math.max(participantCountDraft, finalNicks.length),
       });
+      setNickInputDraft("");
       setEditingCrime(false);
     } finally {
       setSavingCrime(false);
     }
   };
+
+  const liveMemberSuggestions = members
+    .filter((m) => !nicknamesDraft.some((n) => n.toLowerCase() === m.display_nickname.toLowerCase()))
+    .filter((m) => {
+      const q = nickInputDraft.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        m.display_nickname.toLowerCase().includes(q) ||
+        m.discord_username.toLowerCase().includes(q)
+      );
+    })
+    .slice(0, 8);
 
   const isKnownCrimeDraft = Boolean(
     findEstablishedRobbery(crimeDraft) || findOtherIllegalRole(crimeDraft),
@@ -233,6 +292,17 @@ export function LiveOperationPanel({
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8, flexWrap: "wrap" }}>
             <span className="pulse-dot crimson" />
+            {act.operation_code && (
+              <button
+                type="button"
+                className="badge badge-amber mono"
+                onClick={() => copyText("opcode", act.operation_code)}
+                title="Clic para copiar código de operación"
+                style={{ cursor: "pointer", fontSize: 11.5, fontWeight: 700 }}
+              >
+                {copiedKey === "opcode" ? `✓ ${act.operation_code}` : act.operation_code}
+              </button>
+            )}
             <span
               className="mono"
               style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", color: "#f8b4b8" }}
@@ -258,10 +328,10 @@ export function LiveOperationPanel({
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setEditingCrime(true)}
-                title="Cambiar tipo de robo, CP o calibre en vivo y actualizar el /133"
+                title="Modificar delito, vehículo, integrantes, CP o calibre en vivo y actualizar /133"
               >
                 <Edit3 size={12} />
-                Cambiar tipo de robo
+                Editar en vivo (auto / equipo / delito)
               </button>
             )}
           </div>
@@ -270,20 +340,20 @@ export function LiveOperationPanel({
             <div
               style={{
                 marginTop: 12,
-                padding: "12px 14px",
+                padding: "14px 16px",
                 background: "var(--bg-surface)",
                 border: "1px solid var(--border-strong)",
                 borderLeft: "2px solid var(--crimson)",
                 borderRadius: "var(--radius-sm)",
                 display: "flex",
                 flexDirection: "column",
-                gap: 10,
-                maxWidth: 640,
+                gap: 12,
+                maxWidth: 720,
               }}
             >
               <div className="grid-3" style={{ gap: 10 }}>
                 <div className="field">
-                  <label htmlFor="live-crime-select">Nuevo tipo de robo</label>
+                  <label htmlFor="live-crime-select">Tipo de delito</label>
                   <select
                     id="live-crime-select"
                     className="select"
@@ -294,8 +364,6 @@ export function LiveOperationPanel({
                         setCrimeDraft("");
                       } else {
                         setCrimeDraft(val);
-                        const est = findEstablishedRobbery(val);
-                        if (est) setCaliberDraft(est.defaultCaliber);
                       }
                     }}
                   >
@@ -361,6 +429,146 @@ export function LiveOperationPanel({
                 </div>
               )}
 
+              {/* Live Vehicle & Clothing Change */}
+              {isGangWarCrime(crimeDraft) ? (
+                <div className="grid-2" style={{ gap: 10 }}>
+                  <div className="field">
+                    <label htmlFor="live-cloth-gw">Vestimenta propia</label>
+                    <input
+                      id="live-cloth-gw"
+                      className="input"
+                      value={clothingDraft}
+                      onChange={(e) => setClothingDraft(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="live-rival-gw">Vestimenta banda rival</label>
+                    <input
+                      id="live-rival-gw"
+                      className="input"
+                      value={rivalClothingDraft}
+                      onChange={(e) => setRivalClothingDraft(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid-3" style={{ gap: 10 }}>
+                  <div className="field">
+                    <label htmlFor="live-veh-model">Vehículo (cambio en vivo)</label>
+                    <input
+                      id="live-veh-model"
+                      className="input"
+                      value={vehicleModelDraft}
+                      onChange={(e) => setVehicleModelDraft(e.target.value)}
+                      placeholder="Ej. Kamacho"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="live-veh-color">Color del vehículo</label>
+                    <input
+                      id="live-veh-color"
+                      className="input"
+                      value={vehicleColorDraft}
+                      onChange={(e) => setVehicleColorDraft(e.target.value)}
+                      placeholder="Ej. Negro mate"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="live-cloth">Vestimenta</label>
+                    <input
+                      id="live-cloth"
+                      className="input"
+                      value={clothingDraft}
+                      onChange={(e) => setClothingDraft(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Live Participants Change */}
+              <div className="field">
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <label>Integrantes en el procedimiento ({nicknamesDraft.length})</label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
+                    <span style={{ color: "var(--text-muted)" }}>Total:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      className="input mono"
+                      style={{ width: 62, padding: "4px 7px" }}
+                      value={participantCountDraft}
+                      onChange={(e) =>
+                        setParticipantCountDraft(Math.max(1, Number(e.target.value) || 1))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: 6 }}>
+                  <input
+                    className="input"
+                    value={nickInputDraft}
+                    onChange={(e) => setNickInputDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addLiveNickname(nickInputDraft);
+                      }
+                    }}
+                    placeholder="Agregar integrante AOD o escribir apodo..."
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => addLiveNickname(nickInputDraft)}
+                  >
+                    <Plus size={13} />
+                  </button>
+                </div>
+
+                <div className="chip-row" style={{ marginTop: 6 }}>
+                  {nicknamesDraft.map((nick) => (
+                    <span key={nick} className="chip active">
+                      {nick}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNicknamesDraft((prev) => prev.filter((n) => n !== nick))
+                        }
+                        aria-label={`Quitar ${nick}`}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: "inherit",
+                          cursor: "pointer",
+                          padding: 0,
+                          display: "inline-flex",
+                        }}
+                      >
+                        <X size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+
+                {liveMemberSuggestions.length > 0 && (
+                  <div className="chip-row" style={{ marginTop: 4 }}>
+                    {liveMemberSuggestions.map((m) => (
+                      <button
+                        key={m.discord_id}
+                        type="button"
+                        className="chip"
+                        style={{ cursor: "pointer", fontSize: 11 }}
+                        onClick={() => addLiveNickname(m.display_nickname)}
+                      >
+                        + {m.display_nickname}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
                 <button
                   type="button"
@@ -369,6 +577,13 @@ export function LiveOperationPanel({
                     setCrimeDraft(act.crime_type);
                     setCpDraft(act.postal_code);
                     setCaliberDraft(act.weapon_caliber || "Bajo");
+                    setVehicleModelDraft(act.vehicle_model || "");
+                    setVehicleColorDraft(act.vehicle_color || "");
+                    setClothingDraft(act.clothing_color || "Negro y rojo");
+                    setRivalClothingDraft(act.rival_clothing_color || "");
+                    setNicknamesDraft(act.participant_nicknames || []);
+                    setParticipantCountDraft(act.participant_count || 1);
+                    setNickInputDraft("");
                     setEditingCrime(false);
                   }}
                   disabled={savingCrime}
@@ -379,10 +594,10 @@ export function LiveOperationPanel({
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={handleSaveLiveCrime}
-                  disabled={savingCrime || !crimeDraft.trim()}
+                  disabled={savingCrime || !crimeDraft.trim() || nicknamesDraft.length === 0}
                 >
                   <Check size={13} />
-                  {savingCrime ? "Actualizando..." : "Aplicar y actualizar /133"}
+                  {savingCrime ? "Actualizando..." : "Aplicar cambios y actualizar /133"}
                 </button>
               </div>
             </div>

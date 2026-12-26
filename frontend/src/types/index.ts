@@ -112,6 +112,7 @@ export type BitacoraStyle = "OFFICIAL" | "BANNER";
 
 export interface CriminalAct {
   id: number;
+  operation_code: string;
   created_by_nickname: string;
   crime_type: string;
   participant_count: number;
@@ -167,6 +168,30 @@ export interface StartActPayload {
   postal_code: string;
   weapon_caliber?: string;
   bitacora_style?: BitacoraStyle;
+}
+
+export interface UpdateActPayload {
+  crime_type?: string;
+  postal_code?: string;
+  weapon_caliber?: string;
+  clothing_color?: string;
+  rival_clothing_color?: string;
+  vehicle_model?: string;
+  vehicle_color?: string;
+  participant_count?: number;
+  participant_nicknames?: string[];
+  alert_133_used?: boolean;
+  alert_133_text?: string;
+  is_successful?: boolean;
+  outcome_reason?: OutcomeReason;
+  outcome_notes?: string;
+  police_dip_count?: number;
+  police_pn_count?: number;
+  dealer_unit_payout?: number;
+  dealer_quantity?: number;
+  dirty_money_total?: number;
+  bitacora_style?: BitacoraStyle;
+  duration_seconds?: number;
 }
 
 export interface FinishActPayload {
@@ -294,6 +319,7 @@ export interface BusinessStoryImage {
 export interface BusinessStory {
   id: number;
   member_nickname: string;
+  related_act_code?: string;
   contact_name: string;
   contact_phone: string;
   contact_affiliation: string;
@@ -317,6 +343,7 @@ export interface BusinessStory {
 
 export interface BusinessStoryPayload {
   member_nickname?: string;
+  related_act_code?: string;
   contact_name: string;
   contact_phone?: string;
   contact_affiliation?: string;

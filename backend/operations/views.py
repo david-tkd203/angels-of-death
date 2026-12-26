@@ -57,7 +57,11 @@ class CriminalActListCreateView(APIView):
 
         search = request.query_params.get("search", "").strip()
         if search:
-            queryset = queryset.filter(crime_type__icontains=search)
+            queryset = queryset.filter(
+                Q(crime_type__icontains=search)
+                | Q(operation_code__icontains=search)
+                | Q(postal_code__icontains=search)
+            )
 
         serializer = CriminalActSerializer(
             queryset[:100],
@@ -118,7 +122,8 @@ class CriminalActDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         act = serializer.save()
         act.entorno_text = format_entorno(act)
-        act.alert_133_text = format_alert_133(act)
+        if "alert_133_text" not in request.data:
+            act.alert_133_text = format_alert_133(act)
         update_fields = ["entorno_text", "alert_133_text"]
         if act.status == CriminalAct.Status.COMPLETED:
             act.bitacora_text = format_formal_bitacora(act)
@@ -127,15 +132,18 @@ class CriminalActDetailView(APIView):
 
         record_audit(
             action="ACT_UPDATED",
-            summary=f"Cambio en vivo de procedimiento #{act.pk}: '{previous_crime}' → '{act.crime_type}' (CP {act.postal_code}).",
+            summary=f"Actualización de procedimiento {act.operation_code or f'#{act.pk}'}: '{previous_crime}' → '{act.crime_type}' (CP {act.postal_code}).",
             request=request,
             target_type="criminal_act",
             target_id=act.pk,
             metadata={
+                "operation_code": act.operation_code,
                 "previous_crime_type": previous_crime,
                 "crime_type": act.crime_type,
                 "postal_code": act.postal_code,
                 "weapon_caliber": act.weapon_caliber,
+                "vehicle_model": act.vehicle_model,
+                "participant_nicknames": act.participant_nicknames,
             },
         )
         return Response(CriminalActSerializer(act, context={"request": request}).data)
@@ -630,7 +638,21 @@ class DiscordChannelConfigDetailView(APIView):
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        updated = serializer.save()
+        record_audit(
+            action="DISCORD_CHANNEL_UPDATED",
+            summary=f"Canal Discord modificado: {updated.name} ({updated.delivery_mode}).",
+            request=request,
+            target_type="discord_channel",
+            target_id=updated.pk,
+            metadata={
+                "server_type": updated.server_type,
+                "guild_id": updated.guild_id,
+                "delivery_mode": updated.delivery_mode,
+                "channel_id": updated.channel_id,
+                "is_default": updated.is_default,
+            },
+        )
         return Response(serializer.data)
 
     def delete(self, request, pk: int):
@@ -714,6 +736,7 @@ class BusinessStoryListCreateView(APIView):
         if search:
             queryset = queryset.filter(
                 Q(contact_name__icontains=search)
+                | Q(related_act_code__icontains=search)
                 | Q(contact_phone__icontains=search)
                 | Q(contact_affiliation__icontains=search)
                 | Q(member_nickname__icontains=search)

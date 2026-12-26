@@ -82,6 +82,12 @@ class CriminalAct(models.Model):
         blank=True,
         related_name="criminal_acts",
     )
+    operation_code = models.CharField(
+        max_length=24,
+        blank=True,
+        default="",
+        db_index=True,
+    )
 
     # Step 1: Entorno del delito
     crime_type = models.CharField(max_length=120)
@@ -157,8 +163,16 @@ class CriminalAct(models.Model):
     class Meta:
         ordering = ["-started_at"]
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.operation_code and self.pk:
+            code = f"AOD-{self.pk:03d}"
+            CriminalAct.objects.filter(pk=self.pk).update(operation_code=code)
+            self.operation_code = code
+
     def __str__(self) -> str:
-        return f"{self.crime_type} (CP {self.postal_code}) - {self.status}"
+        prefix = f"[{self.operation_code}] " if self.operation_code else ""
+        return f"{prefix}{self.crime_type} (CP {self.postal_code}) - {self.status}"
 
 
 class LootItem(models.Model):
@@ -216,6 +230,12 @@ class BusinessStory(models.Model):
         related_name="business_stories",
     )
     member_nickname = models.CharField(max_length=120)
+    related_act_code = models.CharField(
+        max_length=24,
+        blank=True,
+        default="",
+        db_index=True,
+    )
     contact_name = models.CharField(max_length=140)
     contact_phone = EncryptedCharField(blank=True, default="")
     contact_affiliation = models.CharField(max_length=120, blank=True, default="")
